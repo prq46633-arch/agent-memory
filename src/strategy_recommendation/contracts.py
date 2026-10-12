@@ -1,4 +1,4 @@
-"""Module 4 read contracts: 07 v0.3 and 08 v0.2.
+"""Module 4 read contracts: 07 v0.3 and 08 with team-confirmed field updates.
 
 These types describe a projection, not the complete storage schema.
 TypedDict provides static descriptions, not runtime payload validation.
@@ -33,6 +33,11 @@ class Memory(TypedDict):
     sentiment: Literal["like", "dislike", "want", "neutral"]
     confidence: float
     status: Literal["active", "expired", "forgotten", "deleted"]
+    source_text: str
+    session_id: int
+    created_at: str
+    updated_at: str
+    last_used_at: str
 
 
 class RelevantMemory(Memory):
@@ -47,8 +52,13 @@ class RelevantMemory(Memory):
 
 
 # Transparent 07 section 6 payload, not a second extraction schema.
-# Absence is handled by the caller; null versus empty-object semantics remain
-# pending. This boundary accepts an object (including an empty mapping).
+# Future chat_turn must inspect extract_memories status before normalization:
+# only a normal status permits None/null current_request to become {}.
+# Extraction error must never be treated as an empty request. Which statuses
+# count as normal must follow member 3's confirmed extraction contract.
+# No Memory recommendation must not read historical messages or persistent
+# memory, or receive prior-session information, including via indirect inputs.
+# This boundary accepts a Mapping (including {}); no normalization is done here.
 CurrentRequest = Mapping[str, object]
 
 

@@ -24,6 +24,10 @@ class ContractTests(unittest.TestCase):
             "type": "movie", "value": "arrival", "movie_title": "Arrival",
             "movie_id": None, "seen": "unknown", "sentiment": "like",
             "confidence": 0.75, "status": "active",
+            "source_text": "I like Arrival", "session_id": 3,
+            "created_at": "2026-10-09T08:00:00Z",
+            "updated_at": "2026-10-09T08:30:00Z",
+            "last_used_at": "2026-10-09T09:00:00Z",
         }
         self.assertEqual(memory["memory_id"], 12)
         self.assertIsNone(memory["movie_id"])
@@ -65,6 +69,28 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(get_type_hints(MemoryRetrieval.get_all_memories)["return"], list[Memory])
         self.assertEqual(get_type_hints(MemoryRetrieval.get_relevant_memories)["return"], list[RelevantMemory])
 
+
+    def test_team_confirmed_memory_fields_are_required_with_exact_types(self):
+        expected = {"source_text": str, "session_id": int, "created_at": str,
+                    "updated_at": str, "last_used_at": str}
+        hints = get_type_hints(Memory)
+        for field, field_type in expected.items():
+            with self.subTest(field=field):
+                self.assertIs(hints[field], field_type)
+                self.assertIn(field, Memory.__required_keys__)
+        original_fields = {"memory_id", "about", "layer", "type", "value",
+                           "movie_title", "movie_id", "seen", "sentiment",
+                           "confidence", "status"}
+        self.assertTrue(original_fields.issubset(hints))
+
+    def test_relevant_memory_inherits_every_memory_field_unchanged(self):
+        memory_hints = get_type_hints(Memory)
+        relevant_hints = get_type_hints(RelevantMemory)
+        for field, field_type in memory_hints.items():
+            with self.subTest(field=field):
+                self.assertEqual(relevant_hints[field], field_type)
+        self.assertTrue(Memory.__required_keys__.issubset(RelevantMemory.__required_keys__))
+        self.assertIn("movie_id", RelevantMemory.__optional_keys__)
 
 if __name__ == "__main__":
     unittest.main()

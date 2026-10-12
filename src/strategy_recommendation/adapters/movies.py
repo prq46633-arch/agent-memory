@@ -3,6 +3,11 @@
 Movie and method semantics follow round 6A. Match metadata representation is
 provisional until member 2 confirms its actual interface. TypedDict describes
 static types and does not validate returned payloads at runtime.
+
+All movie_id values use the system-wide movie-library ID supplied by member 2's
+movie database. IDs are not LLM-generated, are not original ReDial IDs, and must
+not be matched or assigned independently by the recommendation module. Member 2
+owns matching; this boundary only describes its query results.
 """
 
 from typing import Literal, Protocol, TypedDict
