@@ -48,14 +48,25 @@ def check_candidate(c: dict, cfg: MemoryConfig = DEFAULT_CONFIG) -> Optional[str
             return f"{field} 取值 {v!r} 不合法"
 
     type_ = c["type"]
+    # 先校验类型，再做标准化。标准化会调用字符串的方法，value=123 这类值
+    # 会在那里抛异常，而异常会让整包回滚，连同一包里合法的候选也写不进去
+    # （④审查时复现）。单条数据错误只应该拒收这一条。
+    for field in ("value", "movie_title", "evidence"):
+        v = c.get(field)
+        if v is not None and not isinstance(v, str):
+            return f"{field} 必须是文本，收到 {v!r}"
+    year = c.get("movie_year")
+    if year is not None and (isinstance(year, bool) or not isinstance(year, int)
+                             or not 1870 <= year <= 2100):
+        return f"movie_year 必须是 1870 到 2100 之间的整数，收到 {year!r}"
     if type_ == "movie":
-        if not c.get("movie_title"):
+        if not c.get("movie_title") or not c["movie_title"].strip():
             return "type=movie 时 movie_title 必填"
-    elif not normalize_value(c.get("value", ""), type_):
+    elif not normalize_value(c.get("value") or "", type_):
         return "value 为空"
 
     if type_ == "genre":
-        g = normalize_value(c.get("value", ""), "genre")
+        g = normalize_value(c.get("value") or "", "genre")
         bad = [p for p in g.split("|") if p not in GENRE_VALUES]
         if bad:
             return f"genre 取值 {bad[0]} 不在类型表中"

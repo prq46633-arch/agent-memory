@@ -86,7 +86,15 @@ check("能查到库里那条", r is not None and r["memory_id"] == 1)
 w, p = find_active_sql(7, "self", "event", "movie", "The Lion King", movie_id=123)
 check("电影有编号时按编号查", "movie_id = ?" in w and p == (7,"self","event",123))
 w, p = find_active_sql(7, "self", "event", "movie", "The Lion King (1994)")
-check("电影没编号时按标准化片名查", "movie_id IS NULL" in w and p[-1] == "lion king")
+check("电影没编号时按“标准化片名 + 年份”查", "movie_id IS NULL" in w and p[-2:] == ("lion king", 0))
+w, p = find_active_sql(7, "self", "event", "movie", "Dune", movie_year=2021)
+check("带年份时参数里有年份", p[-2:] == ("dune", 2021))
+check("没编号时：Dune 1984 和 Dune 2021 不是同一条（④审查发现）",
+      identity_key(7,"self","event","movie","Dune", movie_year=1984) != identity_key(7,"self","event","movie","Dune", movie_year=2021))
+check("没编号时：同片名同年份是同一条",
+      identity_key(7,"self","event","movie","Dune (2021)", movie_year=2021) == identity_key(7,"self","event","movie","dune", movie_year=2021))
+check("有编号时年份不参与（编号已经唯一）",
+      identity_key(7,"self","event","movie","Dune", movie_id=5, movie_year=1984) == identity_key(7,"self","event","movie","Dune", movie_id=5, movie_year=2021))
 
 print(f"\n通过 {ok}，失败 {fail}")
 sys.exit(1 if fail else 0)

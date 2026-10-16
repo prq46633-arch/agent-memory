@@ -102,22 +102,29 @@ def extract_year_from_title(title: str) -> Optional[int]:
 
 
 def identity_key(user_id: int, about: str, layer: str, type_: str,
-                 value: str, movie_id: Optional[int] = None) -> tuple:
+                 value: str, movie_id: Optional[int] = None,
+                 movie_year: Optional[int] = None) -> tuple:
     """算出这条记忆的身份。两条记忆的身份相同，就是“同一条”。
 
     返回一个元组，方便直接比较或当字典的键。
-    电影类用 movie_id；没有 movie_id 时退回用标准化片名。
+    电影类用 movie_id；没有 movie_id 时用“标准化片名 + 年份”。
+
+    年份必须算进去：只看片名的话，Dune（1984）和 Dune（2021）会被合并成一条
+    （④审查时复现）。数据里有 434 个片名对应多部电影，这不是个别情况。
+    年份为空时记为 0，和数据库唯一索引里的 COALESCE(movie_year, 0) 一致。
+    “说了年份”和“没说年份”的同名电影怎么对上，见 store._find_unmatched_movie。
     """
     v = normalize_value(value, type_)
     if type_ == "movie":
         if movie_id is not None:
             return ("movie_id", user_id, about, layer, movie_id)
-        return ("movie_title", user_id, about, layer, v)
+        return ("movie_title", user_id, about, layer, v, movie_year or 0)
     return ("plain", user_id, about, layer, type_, v)
 
 
 def find_active_sql(user_id: int, about: str, layer: str, type_: str,
-                    value: str, movie_id: Optional[int] = None) -> tuple:
+                    value: str, movie_id: Optional[int] = None,
+                    movie_year: Optional[int] = None) -> tuple:
     """生成“按身份查这条有效记忆”的 SQL 条件和参数，可以直接拼进 WHERE。
 
     用法：
@@ -135,8 +142,9 @@ def find_active_sql(user_id: int, about: str, layer: str, type_: str,
                 (user_id, about, layer, movie_id))
     if type_ == "movie":
         return ("user_id = ? AND about = ? AND layer = ? AND type = 'movie' "
-                "AND movie_id IS NULL AND value = ? AND status = 'active'",
-                (user_id, about, layer, v))
+                "AND movie_id IS NULL AND value = ? AND COALESCE(movie_year, 0) = ? "
+                "AND status = 'active'",
+                (user_id, about, layer, v, movie_year or 0))
     return ("user_id = ? AND about = ? AND layer = ? AND type = ? "
             "AND value = ? AND status = 'active'",
             (user_id, about, layer, type_, v))

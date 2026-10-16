@@ -221,7 +221,7 @@ class MemoryStore:
                     "session_ended", f"会话 {session_id} 已经结束，不能再写入")
 
             # ---- 重复请求（08 第四部分“重复请求”）
-            source = payload.get("source_text") or ""
+            source = payload["source_text"]
             done = self.conn.execute(
                 "SELECT source_text, result FROM processed_turns"
                 " WHERE session_id = ? AND turn_id = ?", (session_id, turn_id)).fetchone()
@@ -258,6 +258,13 @@ class MemoryStore:
                                    f"status 取值 {payload.get('status')!r} 不合法")
         if not isinstance(payload.get("candidates"), list):
             raise MemoryStoreError("invalid_value", "缺少 candidates 列表")
+        # source_text 是 07 协议的必填项。它不只是存档用：同一个 turn_id 再来一次时，
+        # 靠它区分“超时重试”（原话相同）和“编号冲突”（原话不同）。
+        # 缺了就当成空字符串的话，两条不同的消息都会是空，冲突会被当成重试悄悄放过
+        # （④审查时复现）。current_request 不在这里检查，它允许缺失或为 null。
+        src = payload.get("source_text")
+        if not isinstance(src, str) or not src.strip():
+            raise MemoryStoreError("invalid_value", "source_text 必填，且必须是非空文本")
 
     def _apply_one(self, user_id, session_id, index, c, source) -> list:
         """处理一条候选，返回它产生的变化（可能是 0 条、1 条或多条）。"""
@@ -280,11 +287,14 @@ class MemoryStore:
 
         # ---- R1 用户要求忘掉
         if c.get("intent") == "forget":
-            return self._forget(user_id, session_id, about, type_, value, movie_id)
+            return self._forget(user_id, session_id, about, type_, value, movie_id, year)
 
         # ---- 找“同一条”
-        where, params = find_active_sql(user_id, about, layer, type_, value, movie_id)
-        row = self.conn.execute(f"SELECT * FROM memories WHERE {where}", params).fetchone()
+        if type_ == "movie" and movie_id is None:
+            row = self._find_unmatched_movie(user_id, about, layer, value, year)
+        else:
+            where, params = find_active_sql(user_id, about, layer, type_, value, movie_id)
+            row = self.conn.execute(f"SELECT * FROM memories WHERE {where}", params).fetchone()
         action = rules.sentiment_action(row["sentiment"] if row else None, c["sentiment"])
         new_seen = c.get("seen", "unknown")
         strength, missing = rules.strength_or_default(c)
@@ -329,6 +339,30 @@ class MemoryStore:
             sentiment=new, confidence=rules.initial_confidence(strength, self.cfg),
             source_text=source, **extra)]
 
+    def _find_unmatched_movie(self, user_id, about, layer, title_norm, year):
+        """没匹配到电影编号时，按“片名 + 年份”找同一部电影。
+
+        用户经常只说片名不说年份，所以“说了年份”和“没说年份”要能对上：
+        - 这次说了年份：先找片名和年份都一样的；没有的话，找同名但当时没说年份的
+          那条，认为是同一部，写入时把年份补上。
+        - 这次没说年份：同名的只有一条，就是它；有好几条（比如 Dune 1984 和
+          Dune 2021 都记过），说明分不清是哪部，就找同样没说年份的那条，
+          还没有就新建一条，不强行合并到任何一部上。
+        宁可偶尔多出一条，也不把两部不同的电影合并成一条。
+        """
+        base = ("SELECT * FROM memories WHERE user_id = ? AND about = ? AND layer = ?"
+                " AND type = 'movie' AND movie_id IS NULL AND value = ? AND status = 'active'")
+        args = (user_id, about, layer, title_norm)
+        if year:
+            row = self.conn.execute(base + " AND movie_year = ?", (*args, year)).fetchone()
+            if row is None:
+                row = self.conn.execute(base + " AND movie_year IS NULL", args).fetchone()
+            return row
+        rows = self.conn.execute(base, args).fetchall()
+        if len(rows) == 1:
+            return rows[0]
+        return next((r for r in rows if r["movie_year"] is None), None)
+
     def _insert_memory(self, reason: str = "新记忆", **fields) -> dict:
         """R2 新增一条记忆并写 add 日志。"""
         now = self.clock()
@@ -341,7 +375,7 @@ class MemoryStore:
         return self._log(mid, fields["session_id"], "add", None,
                          self._snapshot(mid), reason)
 
-    def _forget(self, user_id, session_id, about, type_, value, movie_id) -> list:
+    def _forget(self, user_id, session_id, about, type_, value, movie_id, year=None) -> list:
         """R1：用户说“别再记了”，把这项内容的有效记忆软删除。
 
         不看 layer：用户说“别再记我喜欢恐怖片”，意思是哪一层都别记，
@@ -349,7 +383,11 @@ class MemoryStore:
         """
         if type_ == "movie" and movie_id is not None:
             cond, params = "type = 'movie' AND movie_id = ?", (movie_id,)
+        elif type_ == "movie" and year:
+            cond, params = ("type = 'movie' AND movie_id IS NULL AND value = ? AND movie_year = ?",
+                            (value, year))
         elif type_ == "movie":
+            # 没说年份：同名的都删，用户说“别记 Dune 了”就是这部片名都别记
             cond, params = "type = 'movie' AND movie_id IS NULL AND value = ?", (value,)
         else:
             cond, params = "type = ? AND value = ?", (type_, value)
@@ -477,10 +515,11 @@ class MemoryStore:
         self._check_user(user_id)
         out, seen_keys = [], set()
         for r in self.conn.execute(
-                "SELECT movie_id, movie_title, value FROM memories"
+                "SELECT movie_id, movie_title, movie_year, value FROM memories"
                 " WHERE user_id = ? AND type = 'movie' AND seen = 'yes' AND status = 'active'"
                 " ORDER BY (about = 'self') DESC, updated_at DESC, memory_id", (user_id,)):
-            key = ("id", r["movie_id"]) if r["movie_id"] is not None else ("title", r["value"])
+            key = (("id", r["movie_id"]) if r["movie_id"] is not None
+                   else ("title", r["value"], r["movie_year"]))
             if key in seen_keys:
                 continue
             seen_keys.add(key)

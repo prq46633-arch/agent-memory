@@ -1,4 +1,4 @@
--- 存储与记忆模块 · 表结构 v3（对应 06《记忆表设计》第三版、08《接口说明》v0.9）
+-- 存储与记忆模块 · 表结构 v3.1（对应 06《记忆表设计》第三版、08《接口说明》v0.12）
 -- 全部使用 IF NOT EXISTS，重复执行不会报错
 -- 时间统一用 UTC 的 ISO 字符串，如 2026-10-11T08:30:00Z
 
@@ -73,9 +73,12 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_mem_nonmovie
 CREATE UNIQUE INDEX IF NOT EXISTS uq_mem_movie_id
     ON memories(user_id, about, layer, movie_id)
     WHERE status = 'active' AND type = 'movie' AND movie_id IS NOT NULL;
--- 电影类，没匹配上：退回用标准化后的片名
-CREATE UNIQUE INDEX IF NOT EXISTS uq_mem_movie_title
-    ON memories(user_id, about, layer, value)
+-- 电影类，没匹配上：用标准化后的片名 + 年份（年份为空记为 0）。
+-- 只看片名的话，Dune（1984）和 Dune（2021）会被当成同一部。
+-- 用 COALESCE 是因为 SQLite 的唯一索引认为两个 NULL 互不相等，
+-- 直接写 movie_year 的话，两条“没说年份”的同名记忆会被放进来。
+CREATE UNIQUE INDEX IF NOT EXISTS uq_mem_movie_title_year
+    ON memories(user_id, about, layer, value, COALESCE(movie_year, 0))
     WHERE status = 'active' AND type = 'movie' AND movie_id IS NULL;
 
 -- 查询用的索引（06 第三部分第 7 条）

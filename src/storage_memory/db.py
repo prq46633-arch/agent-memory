@@ -28,7 +28,9 @@ def connect(db_path: str = ":memory:") -> sqlite3.Connection:
     每个请求新建一个连接，不要全局共用一个：SQLite 的连接默认只能在创建它的
     线程里使用，而 Web 服务是多线程的（08 第七部分已写明）。
     """
-    conn = sqlite3.connect(db_path)
+    # isolation_level=None：关掉 Python 自动开事务的行为，事务由 transaction() 明确控制。
+    # timeout=5：另一个连接正在写时，最多等 5 秒，而不是立刻报“database is locked”。
+    conn = sqlite3.connect(db_path, isolation_level=None, timeout=5)
     # 查询结果可以按列名取，conn.execute(...).fetchone()["user_id"]，
     # 比按下标取不容易错位。
     conn.row_factory = sqlite3.Row
@@ -64,11 +66,18 @@ def transaction(conn: sqlite3.Connection):
 
     判断“这一轮处理过没有”和“写入”也必须在同一个事务里，否则两个并发请求
     可能同时通过检查，于是同一轮被写了两次。
+
+    为什么用 BEGIN IMMEDIATE：默认的事务要到第一次写入时才去拿写锁。两个请求会
+    同时读到“这一轮没处理过”，再同时去写，后一个只能撞上唯一索引报错（④审查时
+    发现：8 个并发的重复请求里 7 个报了 IntegrityError）。IMMEDIATE 在事务一开始
+    就拿写锁，后来的请求排队等，等到时前一个已经写完，它查到“处理过”，
+    就按重复请求正常返回 duplicate=true。
     """
+    conn.execute("BEGIN IMMEDIATE")
     try:
         yield conn
-    except Exception:
-        conn.rollback()
+    except BaseException:
+        conn.execute("ROLLBACK")
         raise
     else:
-        conn.commit()
+        conn.execute("COMMIT")
