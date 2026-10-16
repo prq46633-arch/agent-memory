@@ -270,5 +270,82 @@ class StorageIntegrationTests(unittest.TestCase):
         self.assertEqual([m["text"] for m in self.adapter.get_messages(8, other_session)],
                          ["private user 8"])
 
+    def test_adapter_start_creates_recognized_session_and_keeps_fresh_old_session(self):
+        sid = self.adapter.start_session(7)
+        self.assertIs(type(sid), int)
+        self.assertNotEqual(sid, self.session_id)
+        self.assertEqual(self.store.get_all_memories(7, sid), [])
+        rows = {r["session_id"]: dict(r) for r in self.conn.execute("SELECT * FROM sessions")}
+        self.assertEqual(rows[sid]["user_id"], 7)
+        self.assertIsNone(rows[sid]["ended_at"])
+        self.assertIsNone(rows[self.session_id]["ended_at"])
+
+    def test_adapter_end_expires_short_and_preserves_just_mentioned_long(self):
+        sid = self.adapter.start_session(7)
+        self.write(1, [candidate("comedy", layer="short"), candidate("drama")], session_id=sid)
+        self.now = "2026-10-16T08:10:00Z"
+        changes = self.adapter.end_session(sid)
+        self.assertIsInstance(changes, list)
+        self.assertEqual([c["op"] for c in changes], ["expire"])
+        rows = {r["layer"]: dict(r) for r in self.conn.execute("SELECT * FROM memories")}
+        self.assertEqual(rows["short"]["status"], "expired")
+        self.assertEqual(rows["long"]["status"], "active")
+        self.assertEqual(self.adapter.get_all_memories(7, sid), [rows["long"]])
+
+    def test_adapter_repeated_end_does_not_reprocess_or_touch_other_session(self):
+        target = self.adapter.start_session(7)
+        other = self.adapter.start_session(7)
+        self.write(1, [candidate("comedy", layer="short")], session_id=target)
+        self.write(1, [candidate("horror", layer="short")], session_id=other)
+        other_before = self.adapter.get_all_memories(7, other)
+        first = self.adapter.end_session(target)
+        self.assertEqual([c["op"] for c in first], ["expire"])
+        snapshot = [dict(r) for r in self.conn.execute("SELECT * FROM memories ORDER BY memory_id")]
+        logs = self.conn.execute("SELECT count(*) FROM memory_log").fetchone()[0]
+        self.assertEqual(self.adapter.end_session(target), [])
+        self.assertEqual([dict(r) for r in self.conn.execute("SELECT * FROM memories ORDER BY memory_id")], snapshot)
+        self.assertEqual(self.conn.execute("SELECT count(*) FROM memory_log").fetchone()[0], logs)
+        self.assertEqual(self.adapter.get_all_memories(7, other), other_before)
+        self.assertIsNone(self.conn.execute("SELECT ended_at FROM sessions WHERE session_id=?", (other,)).fetchone()[0])
+
+    def test_adapter_closed_session_rejects_writes_and_missing_end_reports_error(self):
+        sid = self.adapter.start_session(7)
+        self.adapter.end_session(sid)
+        for operation in ("candidates", "message"):
+            with self.subTest(operation=operation), self.assertRaises(MemoryStoreError) as raised:
+                if operation == "candidates":
+                    self.write(1, [candidate()], session_id=sid)
+                else:
+                    self.adapter.append_message(sid, 1, "user", "closed")
+            self.assertEqual(raised.exception.code, "session_ended")
+        with self.assertRaises(MemoryStoreError) as raised:
+            self.adapter.end_session(999999)
+        self.assertEqual(raised.exception.code, "session_not_found")
+
+    def test_adapter_session_end_does_not_affect_another_user(self):
+        a = self.adapter.start_session(7)
+        b = self.adapter.start_session(8)
+        self.write(1, [candidate("comedy", layer="short")], session_id=a)
+        self.write(1, [candidate("horror", layer="short"), candidate("drama")],
+                   user_id=8, session_id=b)
+        before = self.adapter.get_all_memories(8, b)
+        self.adapter.end_session(a)
+        self.assertEqual(self.adapter.get_all_memories(8, b), before)
+        self.assertIsNone(self.conn.execute("SELECT ended_at FROM sessions WHERE session_id=?", (b,)).fetchone()[0])
+        self.assertEqual(len(self.adapter.end_session(b)), 1)
+        self.assertEqual([m["layer"] for m in self.adapter.get_all_memories(8, b)], ["long"])
+
+    def test_adapter_start_leaves_provider_timeout_settlement_to_store(self):
+        self.write(1, [candidate("comedy", layer="short")])
+        b = self.adapter.start_session(8)
+        self.now = "2026-10-16T08:31:00Z"
+        new_session = self.adapter.start_session(7)
+        self.assertNotEqual(new_session, self.session_id)
+        old = self.conn.execute("SELECT ended_at,last_active_at FROM sessions WHERE session_id=?",
+                                (self.session_id,)).fetchone()
+        self.assertEqual(old["ended_at"], old["last_active_at"])
+        self.assertEqual(self.adapter.get_all_memories(7, new_session), [])
+        self.assertIsNone(self.conn.execute("SELECT ended_at FROM sessions WHERE session_id=?", (b,)).fetchone()[0])
+
 if __name__ == "__main__":
     unittest.main()

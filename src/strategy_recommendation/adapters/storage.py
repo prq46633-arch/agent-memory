@@ -48,6 +48,15 @@ class MessageMemoryStore(Protocol):
     ) -> list[dict[str, Any]]:
         ...
 
+class SessionMemoryStore(Protocol):
+    """Session capability; lifecycle rules remain owned by member 1."""
+
+    def start_session(self, user_id: int) -> int:
+        ...
+
+    def end_session(self, session_id: int) -> list[dict[str, Any]]:
+        ...
+
 class StorageAdapter:
     """Wrap an already-created compatible store, without opening connections.
 
@@ -134,3 +143,19 @@ class StorageAdapter:
         return cast(MessageMemoryStore, self._store).get_messages(
             user_id, session_id, last_n=last_n,
         )
+
+    def start_session(self, user_id: int) -> int:
+        """Return the provider's session ID; do not orchestrate other sessions.
+
+        Member 1 may settle its own timed-out sessions internally. Explicit
+        end-old/start-new ordering belongs to future application orchestration.
+        """
+        return cast(SessionMemoryStore, self._store).start_session(user_id)
+
+    def end_session(self, session_id: int) -> list[dict[str, Any]]:
+        """Return the provider's changes unchanged, including [] on repetition.
+
+        Member 1 owns expiration, decay, forgetting and missing-session errors.
+        This adapter performs no extra lookup, update or duplicate detection.
+        """
+        return cast(SessionMemoryStore, self._store).end_session(session_id)

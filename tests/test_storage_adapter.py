@@ -46,6 +46,8 @@ class SpyStore:
         self.mark_result = None
         self.append_result = {"message": {}, "duplicate": False}
         self.messages_result = []
+        self.session_result = 123
+        self.end_result = []
 
     def get_all_memories(self, user_id, session_id):
         self.calls.append(("all", user_id, session_id))
@@ -80,6 +82,17 @@ class SpyStore:
         if self.error is not None:
             raise self.error
         return self.messages_result
+    def start_session(self, user_id):
+        self.calls.append(("start_session", user_id))
+        if self.error is not None:
+            raise self.error
+        return self.session_result
+
+    def end_session(self, session_id):
+        self.calls.append(("end_session", session_id))
+        if self.error is not None:
+            raise self.error
+        return self.end_result
     def __getattr__(self, name):
         # Trap any unexpected store entry, including history, seen or profiles.
         self.calls.append(("forbidden", name))
@@ -402,5 +415,57 @@ class StorageAdapterTests(unittest.TestCase):
                     self.adapter.get_messages(7, 3, last_n=2)
                 self.assertIs(raised.exception, error)
                 self.assertEqual(self.store.calls[-1], ("get_messages", 7, 3, 2))
+    def test_start_session_forwards_user_id_once(self):
+        self.adapter.start_session(7)
+        self.assertEqual(self.store.calls, [("start_session", 7)])
+
+    def test_start_session_returns_provider_session_id(self):
+        self.store.session_result = 987654321
+        self.assertEqual(self.adapter.start_session(42), 987654321)
+
+    def test_start_session_propagates_provider_and_sqlite_errors(self):
+        for error in (FakeStoreError(), sqlite3.OperationalError("start failed")):
+            with self.subTest(error=type(error).__name__):
+                self.store.error = error
+                with self.assertRaises(type(error)) as raised:
+                    self.adapter.start_session(7)
+                self.assertIs(raised.exception, error)
+
+    def test_end_session_forwards_id_and_returns_original_changes(self):
+        self.store.end_result = [{"memory_id": 9, "op": "expire", "before": {"status": "active"},
+                                  "after": {"status": "expired"}, "extension": {"tags": ["keep"]}}]
+        before = deepcopy(self.store.end_result)
+        result = self.adapter.end_session(3)
+        self.assertIs(result, self.store.end_result)
+        self.assertIs(result[0], self.store.end_result[0])
+        self.assertEqual(result, before)
+        self.assertEqual(self.store.calls, [("end_session", 3)])
+
+    def test_end_session_repeated_calls_are_not_deduplicated_by_adapter(self):
+        self.store.end_result = [{"memory_id": 9, "op": "expire"}]
+        first = self.adapter.end_session(3)
+        self.store.end_result = []
+        second = self.adapter.end_session(3)
+        self.assertEqual(first, [{"memory_id": 9, "op": "expire"}])
+        self.assertIs(second, self.store.end_result)
+        self.assertEqual(second, [])
+        self.assertEqual(self.store.calls, [("end_session", 3), ("end_session", 3)])
+
+    def test_end_session_propagates_provider_and_sqlite_errors(self):
+        missing = FakeStoreError()
+        missing.code = "session_not_found"
+        for error in (missing, sqlite3.OperationalError("end failed")):
+            with self.subTest(error=type(error).__name__):
+                self.store.error = error
+                with self.assertRaises(type(error)) as raised:
+                    self.adapter.end_session(999)
+                self.assertIs(raised.exception, error)
+
+    def test_start_session_does_not_end_or_query_other_sessions(self):
+        first = self.adapter.start_session(7)
+        self.store.session_result = 124
+        second = self.adapter.start_session(7)
+        self.assertEqual((first, second), (123, 124))
+        self.assertEqual(self.store.calls, [("start_session", 7), ("start_session", 7)])
 if __name__ == "__main__":
     unittest.main()
