@@ -1,4 +1,4 @@
-# 07 Candidate 协议（v0.6 草案）
+# 07 Candidate 协议（v0.7 草案）
 
 状态：草案，待和③确认（2026-10-06）
 相关：[[06 记忆表设计]]、[[D01 记忆分三层]]、[[D02 记忆增加“关于谁”字段]]、[[D03 态度拆成两个字段]]、[[04 标注规则]]
@@ -53,7 +53,7 @@ user_id、session_id、turn_id 作为参数传入，不在每条候选里重复�
 | movie_year | 否 | 整数 | 用户说了年份才填，用来区分同名电影，不要猜 |
 | seen | 是 | yes / no / unknown | 是否看过；没提到就是 unknown |
 | sentiment | 是 | like / dislike / want / neutral | 态度；want 表示没看过但想看，或者想重看 |
-| strength | 是 | strong / medium / weak | 用户表达的强烈程度，见第四部分；存储模块据此换算初始置信度 |
+| strength | 是 | strong / medium / weak | 用户表达的强烈程度，见第四部分；存储模块据此换算初始置信度。**仍然要求③输出**；万一漏了，存储模块按 medium 写入并在返回原因里注明“strength 缺失”，不会丢掉这条记忆，但“favorite”和“might be good”就区分不出来了 |
 | certainty | 否 | 0～1 的小数 | ③对自己这次抽取有多确定；低于阈值的候选，存储模块可以不写入 |
 | evidence | 是 | 文本 | 这条信息对应的那一小段原话 |
 
@@ -326,3 +326,4 @@ forget 的候选描述的是“要忘掉哪条记忆”，存储模块按 about 
 | v0.4 | 2026-10-11 | 调用方式增加 turn_id 参数（由④传入，不属于 payload，③不输出） |
 | v0.5 | 2026-10-11 | 例 1 两部电影的 seen 由 yes 改为 unknown（用户没有说看过，按第四部分第 5 条不能推断）；明确 current_request 缺失或 null 一律视为 {}，非对象是协议错误 |
 | v0.6 | 2026-10-12 | 取用 current_request 的写法改为显式判断，不再用 `or {}` |
+| v0.7 | 2026-10-16 | 注明 strength 缺失时存储模块的兜底行为（按 medium 写入并提示），③仍应输出 |

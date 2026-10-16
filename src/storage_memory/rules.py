@@ -75,7 +75,9 @@ def check_candidate(c: dict, cfg: MemoryConfig = DEFAULT_CONFIG) -> Optional[str
         return f"seen 取值 {c.get('seen')!r} 不合法"
     if c.get("sentiment") not in SENTIMENT_VALUES:
         return f"sentiment 取值 {c.get('sentiment')!r} 不合法"
-    if c.get("strength") not in STRENGTH_VALUES:
+    # strength 缺失不拒收，由 store 按 medium 兜底（见 strength_or_default）。
+    # 只有给了但取值不对（比如 "very"）才拒收：那说明③的输出格式有问题，要让她看到。
+    if c.get("strength") is not None and c["strength"] not in STRENGTH_VALUES:
         return f"strength 取值 {c.get('strength')!r} 不合法"
 
     # certainty 在 07 里是选填。没给就不过滤（宁可多收，不因为③漏了字段就丢信息）。
@@ -89,6 +91,23 @@ def check_candidate(c: dict, cfg: MemoryConfig = DEFAULT_CONFIG) -> Optional[str
 
 
 # ================================================================ R2 初始置信度
+DEFAULT_STRENGTH = "medium"
+
+
+def strength_or_default(c: dict) -> tuple:
+    """取候选的 strength；缺失时按 medium 处理。返回 (strength, 是否缺失)。
+
+    为什么缺失时兜底，而不是像电影 layer 填错那样拒收：看错误的代价。
+    - strength 缺失只影响初始置信度（差 0.2 左右），用户之后再提一次，强化规则会修正；
+      拒收的话整条记忆就丢了，比如“我想看 Dune”这条，丢了推荐就会漏掉它。
+    - 电影 layer 填错的后果会一直留着（被衰减掉或过期），所以要拦住。
+    代价小的错误宁可放行并提示，代价大的错误要拦住。
+    缺失会写进返回的变化原因里，③能看到，也能统计漏了多少。
+    """
+    s = c.get("strength")
+    return (DEFAULT_STRENGTH, True) if s is None else (s, False)
+
+
 def initial_confidence(strength: str, cfg: MemoryConfig = DEFAULT_CONFIG) -> float:
     """用词强度 → 初始置信度：weak 0.4 / medium 0.6 / strong 0.8。"""
     return cfg.initial_confidence[strength]

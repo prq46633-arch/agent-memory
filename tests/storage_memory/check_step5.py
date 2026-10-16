@@ -175,6 +175,22 @@ clock.advance(60); sid2 = s.start_session(7)
 r = apply(s, sid2, cand(layer="short", value="comedy", sentiment="dislike"))
 check("态度不同不算同一需求，不升级", [c["op"] for c in r["changes"]] == ["add"])
 
+print("strength 缺失时兜底（③的抽取偶尔会漏，尤其是“想看”这类）")
+s, clock, sid = setup()
+c_no = cand(layer="event", type="movie", value="", movie_title="Dune", seen="no", sentiment="want"); del c_no["strength"]
+r = apply(s, sid, c_no, source="I want to see Dune")
+check("没被拒收，照常写入", r["changes"][0]["op"] == "add")
+check("按 medium 给 0.6", close(active(s)[0]["confidence"], 0.6))
+check("原因里注明 strength 缺失，③能看到", "strength 缺失" in r["changes"][0]["reason"])
+c_no2 = cand(layer="event", type="movie", value="", movie_title="Dune", seen="yes", sentiment="like"); del c_no2["strength"]
+r = apply(s, sid, c_no2, source="Saw Dune, liked it")
+check("态度改变时缺失也兜底，置信度重置为 0.6", r["changes"][0]["op"] == "update" and close(active(s)[0]["confidence"], 0.6))
+check("态度改变的原因里也注明缺失", "strength 缺失" in r["changes"][0]["reason"])
+r = apply(s, sid, cand(layer="event", type="movie", value="", movie_title="Dune", seen="yes", sentiment="like", strength="strong"))
+check("给了 strength 的原因里不出现提示", "缺失" not in r["changes"][0]["reason"])
+r = apply(s, sid, cand(value="comedy", strength="very"))
+check("strength 取值不对仍然拒收", r["changes"][0]["op"] == "rejected")
+
 print("status 为 empty / error")
 s, clock, sid = setup()
 r = apply(s, sid, cand(), status="empty")

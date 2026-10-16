@@ -27,7 +27,12 @@ check("组合类型通过", check_candidate(cand(value="comedy|romance")) is Non
 check("组合里有一个非法就拒", check_candidate(cand(value="comedy|superhero")) is not None)
 check("layer 非法被拒", "layer" in (check_candidate(cand(layer="medium")) or ""))
 check("sentiment=love 被拒", check_candidate(cand(sentiment="love")) is not None)
-check("strength 缺失被拒", check_candidate(cand(strength=None)) is not None)
+check("strength 缺失不拒收（由写入时兜底）", check_candidate(cand(strength=None)) is None)
+c_no = cand(); del c_no["strength"]
+check("strength 这个键都没有也不拒收", check_candidate(c_no) is None)
+check("strength 给了但取值不对仍然拒收", "strength" in (check_candidate(cand(strength="very")) or ""))
+check("兜底：缺失按 medium，并标记缺失", strength_or_default(c_no) == ("medium", True))
+check("兜底：给了就用给的", strength_or_default(cand(strength="strong")) == ("strong", False))
 check("movie 没片名被拒", check_candidate(cand(type="movie", value="")) is not None)
 check("movie 有片名通过", check_candidate(cand(type="movie", value="", movie_title="Dune", layer="event")) is None)
 check("movie 记成 long 被拒", "应为 event" in (check_candidate(cand(type="movie", movie_title="Dune", layer="long")) or ""))

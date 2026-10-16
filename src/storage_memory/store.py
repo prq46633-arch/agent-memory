@@ -287,14 +287,16 @@ class MemoryStore:
         row = self.conn.execute(f"SELECT * FROM memories WHERE {where}", params).fetchone()
         action = rules.sentiment_action(row["sentiment"] if row else None, c["sentiment"])
         new_seen = c.get("seen", "unknown")
+        strength, missing = rules.strength_or_default(c)
+        note = f"（strength 缺失，按 {strength} 处理）" if missing else ""
 
         if action == "add":
             changes = [self._insert_memory(
                 user_id=user_id, about=about, layer=layer, type=type_, value=value,
                 movie_id=movie_id, movie_title=title, movie_year=year,
                 seen=new_seen, sentiment=c["sentiment"],
-                confidence=rules.initial_confidence(c["strength"], self.cfg),
-                source_text=source, session_id=session_id)]
+                confidence=rules.initial_confidence(strength, self.cfg),
+                source_text=source, session_id=session_id, reason="新记忆" + note)]
             if layer == "short":
                 changes.extend(self._maybe_promote(changes[0]["memory_id"], user_id,
                                                    session_id, about, type_, value,
@@ -323,11 +325,11 @@ class MemoryStore:
         else:
             reason = f"态度改变：{old} → {new}"
         return [self._update_memory(
-            row["memory_id"], session_id, "update", reason,
-            sentiment=new, confidence=rules.initial_confidence(c["strength"], self.cfg),
+            row["memory_id"], session_id, "update", reason + note,
+            sentiment=new, confidence=rules.initial_confidence(strength, self.cfg),
             source_text=source, **extra)]
 
-    def _insert_memory(self, **fields) -> dict:
+    def _insert_memory(self, reason: str = "新记忆", **fields) -> dict:
         """R2 新增一条记忆并写 add 日志。"""
         now = self.clock()
         fields.update(status="active", created_at=now, updated_at=now)
@@ -337,7 +339,7 @@ class MemoryStore:
                                 tuple(fields.values()))
         mid = cur.lastrowid
         return self._log(mid, fields["session_id"], "add", None,
-                         self._snapshot(mid), "新记忆")
+                         self._snapshot(mid), reason)
 
     def _forget(self, user_id, session_id, about, type_, value, movie_id) -> list:
         """R1：用户说“别再记了”，把这项内容的有效记忆软删除。
