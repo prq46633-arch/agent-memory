@@ -1,0 +1,79 @@
+{
+  "api_checks": [
+    "chat and recommendation",
+    "cross-user memory edit blocked",
+    "cross-user session blocked",
+    "pause memory",
+    "paused memory excluded",
+    "resume memory",
+    "delete memory",
+    "deleted memory removed",
+    "retry does not restore deleted memory",
+    "derived evidence scrubbed",
+    "manual memory creation",
+    "manual correction",
+    "empty message rejected",
+    "bad memory fields rejected",
+    "persisted across application restart"
+  ],
+  "api_passed": 15,
+  "engine": {
+    "results": [
+      {
+        "name": "跨对话恢复长期偏好",
+        "detail": "新会话读取原有科幻偏好，推荐首位为科幻；没有重复保存。",
+        "passed": true
+      },
+      {
+        "name": "临时条件与任务隔离",
+        "detail": "本轮喜剧与90分钟条件生效；新任务重新使用长期科幻偏好。",
+        "passed": true
+      },
+      {
+        "name": "纠正立即影响推荐",
+        "detail": "旧偏好被撤回；当前推荐遵循新的排除条件。",
+        "passed": true
+      },
+      {
+        "name": "时长缺失与无候选",
+        "detail": "未知时长不通过筛选；70分钟上限返回空候选，不放宽条件。",
+        "passed": true
+      },
+      {
+        "name": "第三方偏好不归入本人",
+        "detail": "朋友的恐怖片偏好没有成为当前用户的记忆。",
+        "passed": true
+      },
+      {
+        "name": "想看与看过分开",
+        "detail": "分别保存观影计划和未看过状态，没有推断喜欢或已看过。",
+        "passed": true
+      },
+      {
+        "name": "用户记忆隔离",
+        "detail": "另一用户无法读取前一用户的偏好。",
+        "passed": true
+      },
+      {
+        "name": "到期条件不再调用",
+        "detail": "把临时条件设为已到期后，读取时立即排除。",
+        "passed": true
+      },
+      {
+        "name": "重复提交只保存一次",
+        "detail": "相同请求标识返回原结果，只有一条用户消息和一条记忆。",
+        "passed": true
+      },
+      {
+        "name": "按实际候选解析指代",
+        "detail": "“第二部我看过了”指向上一轮实际展示的第二部电影。",
+        "passed": true
+      }
+    ],
+    "passed": 10,
+    "total": 10,
+    "elapsed_ms": 24,
+    "created_at": "2026-10-16T07:47:52.473277+00:00",
+    "scope": "规则原型开发检查；人工虚构电影；非正式方案对比"
+  }
+}
