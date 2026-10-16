@@ -34,6 +34,20 @@ class UsageMemoryStore(Protocol):
     def mark_used(self, user_id: int, memory_ids: list[int]) -> None:
         ...
 
+class MessageMemoryStore(Protocol):
+    """Message persistence capability supplied by the injected store."""
+
+    def append_message(
+        self, session_id: int, turn_id: int, role: str, text: str,
+        meta: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        ...
+
+    def get_messages(
+        self, user_id: int, session_id: int, last_n: int | None = None,
+    ) -> list[dict[str, Any]]:
+        ...
+
 class StorageAdapter:
     """Wrap an already-created compatible store, without opening connections.
 
@@ -94,3 +108,29 @@ class StorageAdapter:
         exceptions propagate unchanged. No database lifecycle is managed here.
         """
         return cast(UsageMemoryStore, self._store).mark_used(user_id, memory_ids)
+
+    def append_message(
+        self, session_id: int, turn_id: int, role: str, text: str,
+        meta: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Forward message data; member 1 owns duplicate/conflict semantics.
+
+        No turn allocation, meta rewriting or save scheduling is performed.
+        Message-key deduplication does not provide HTTP /chat request_id
+        idempotency; that remains the future orchestrator's responsibility.
+        """
+        return cast(MessageMemoryStore, self._store).append_message(
+            session_id, turn_id, role, text, meta=meta,
+        )
+
+    def get_messages(
+        self, user_id: int, session_id: int, last_n: int | None = None,
+    ) -> list[dict[str, Any]]:
+        """Return provider messages unchanged; last_n counts turns, not messages.
+
+        The provider owns ordering, window selection and session ownership
+        checks. Calling this method is not permitted in No Memory recommendation.
+        """
+        return cast(MessageMemoryStore, self._store).get_messages(
+            user_id, session_id, last_n=last_n,
+        )

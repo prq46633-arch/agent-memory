@@ -44,6 +44,8 @@ class SpyStore:
         self.error = None
         self.write_result = {"duplicate": False, "changes": []}
         self.mark_result = None
+        self.append_result = {"message": {}, "duplicate": False}
+        self.messages_result = []
 
     def get_all_memories(self, user_id, session_id):
         self.calls.append(("all", user_id, session_id))
@@ -67,6 +69,17 @@ class SpyStore:
         if self.error is not None:
             raise self.error
         return self.mark_result
+    def append_message(self, session_id, turn_id, role, text, meta=None):
+        self.calls.append(("append_message", session_id, turn_id, role, text, meta))
+        if self.error is not None:
+            raise self.error
+        return self.append_result
+
+    def get_messages(self, user_id, session_id, last_n=None):
+        self.calls.append(("get_messages", user_id, session_id, last_n))
+        if self.error is not None:
+            raise self.error
+        return self.messages_result
     def __getattr__(self, name):
         # Trap any unexpected store entry, including history, seen or profiles.
         self.calls.append(("forbidden", name))
@@ -311,5 +324,83 @@ class StorageAdapterTests(unittest.TestCase):
                 self.assertEqual(ids, before)
                 self.assertIs(self.store.calls[0][2], ids)
                 self.assertEqual(self.store.calls, [("mark_used", 7, before)])
+    def test_append_message_forwards_all_parameters_and_meta_identity(self):
+        for meta in (None, {"strategy": "selective", "extra": {"items": ["保留"]}}):
+            with self.subTest(meta=meta):
+                before = deepcopy(meta)
+                self.adapter.append_message(3, 11, "assistant", "原始回复", meta)
+                call = self.store.calls[-1]
+                self.assertEqual(call, ("append_message", 3, 11, "assistant", "原始回复", meta))
+                self.assertIs(call[-1], meta)
+                self.assertEqual(meta, before)
+        self.assertEqual(len(self.store.calls), 2)
+
+    def test_append_returns_original_message_duplicate_and_extensions(self):
+        for duplicate in (False, True):
+            with self.subTest(duplicate=duplicate):
+                self.store.append_result = {"message": {"message_id": 9, "text": "same",
+                                                       "meta": {"tags": ["keep"]}},
+                                            "duplicate": duplicate, "extension": "keep"}
+                before = deepcopy(self.store.append_result)
+                result = self.adapter.append_message(3, 1, "user", "same")
+                self.assertIs(result, self.store.append_result)
+                self.assertIs(result["message"], self.store.append_result["message"])
+                self.assertEqual(result, before)
+
+    def test_append_repeated_calls_are_both_forwarded(self):
+        self.adapter.append_message(3, 1, "user", "same")
+        self.store.append_result = {"message": {"text": "same"}, "duplicate": True}
+        result = self.adapter.append_message(3, 1, "user", "same")
+        self.assertTrue(result["duplicate"])
+        self.assertEqual(self.store.calls, [("append_message", 3, 1, "user", "same", None)] * 2)
+
+    def test_append_conflict_and_other_errors_propagate_unchanged(self):
+        conflict = FakeStoreError()
+        conflict.code = "turn_conflict"
+        for error in (conflict, sqlite3.OperationalError("unavailable")):
+            with self.subTest(error=type(error).__name__):
+                self.store.error = error
+                meta = {"items": [1]}
+                before = deepcopy(meta)
+                with self.assertRaises(type(error)) as raised:
+                    self.adapter.append_message(3, 1, "user", "different", meta)
+                self.assertIs(raised.exception, error)
+                self.assertIs(self.store.calls[-1][-1], meta)
+                self.assertEqual(meta, before)
+
+    def test_get_messages_default_last_n_is_none(self):
+        self.assertIs(self.adapter.get_messages(7, 3), self.store.messages_result)
+        self.assertEqual(self.store.calls, [("get_messages", 7, 3, None)])
+
+    def test_get_messages_explicit_last_n_is_forwarded_without_validation(self):
+        for last_n in (1, 2, 0):
+            # Fake only records forwarding; real member 1 rejects invalid 0.
+            with self.subTest(last_n=last_n):
+                self.adapter.get_messages(7, 3, last_n=last_n)
+                self.assertEqual(self.store.calls[-1], ("get_messages", 7, 3, last_n))
+
+    def test_get_messages_does_not_reorder_rewrite_or_slice_results(self):
+        self.store.messages_result = [
+            {"turn_id": 3, "role": "assistant", "text": "third", "meta": {"x": [1]}},
+            {"turn_id": 1, "role": "user", "text": "first", "meta": None},
+            {"turn_id": 2, "role": "user", "text": "second", "extension": "keep"},
+        ]
+        before = deepcopy(self.store.messages_result)
+        result = self.adapter.get_messages(7, 3, last_n=1)
+        self.assertIs(result, self.store.messages_result)
+        self.assertEqual(result, before)
+        self.assertEqual(len(result), 3)
+        for actual, original in zip(result, self.store.messages_result):
+            self.assertIs(actual, original)
+        self.assertEqual(self.store.calls, [("get_messages", 7, 3, 1)])
+
+    def test_get_messages_store_errors_propagate_unchanged(self):
+        for error in (FakeStoreError(), sqlite3.OperationalError("unavailable")):
+            with self.subTest(error=type(error).__name__):
+                self.store.error = error
+                with self.assertRaises(type(error)) as raised:
+                    self.adapter.get_messages(7, 3, last_n=2)
+                self.assertIs(raised.exception, error)
+                self.assertEqual(self.store.calls[-1], ("get_messages", 7, 3, 2))
 if __name__ == "__main__":
     unittest.main()
