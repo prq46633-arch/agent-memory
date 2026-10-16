@@ -1,4 +1,4 @@
-"""Read-only parameter adapter; the caller owns the injected store lifecycle."""
+"""Storage parameter adapter; the caller owns the injected store lifecycle."""
 
 from collections.abc import Mapping
 from typing import Any, Protocol, cast
@@ -19,6 +19,20 @@ class ReadableMemoryStore(Protocol):
     ) -> list[dict[str, Any]]:
         ...
 
+
+class CandidateMemoryStore(Protocol):
+    """Additional injected capability required only for candidate writes."""
+
+    def apply_candidates(
+        self, user_id: int, session_id: int, turn_id: int, payload: dict[str, Any],
+    ) -> dict[str, Any]:
+        ...
+
+class UsageMemoryStore(Protocol):
+    """Injected usage-feedback capability, independent of retrieval."""
+
+    def mark_used(self, user_id: int, memory_ids: list[int]) -> None:
+        ...
 
 class StorageAdapter:
     """Wrap an already-created compatible store, without opening connections.
@@ -54,3 +68,29 @@ class StorageAdapter:
         return cast(list[RelevantMemory], self._store.get_relevant_memories(
             user_id, session_id, request, k=k,
         ))
+
+    def apply_candidates(
+        self, user_id: int, session_id: int, turn_id: int, payload: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Forward the complete extraction payload and provider result unchanged.
+
+        Using this method requires a store with CandidateMemoryStore capability.
+        All statuses, including empty/error, are passed through. Extraction retry
+        policy and when to record a turn belong to the future orchestrator.
+        This adapter performs no candidate validation, turn allocation, duplicate
+        detection or transaction management. It does not mutate payload; the
+        injected provider is responsible for its own input-handling contract.
+        """
+        return cast(CandidateMemoryStore, self._store).apply_candidates(
+            user_id, session_id, turn_id, payload,
+        )
+
+    def mark_used(self, user_id: int, memory_ids: list[int]) -> None:
+        """Forward only caller-supplied IDs and return the provider result.
+
+        Future result validation and orchestration choose actually used IDs.
+        This method neither retrieves memories nor changes, deduplicates,
+        sorts or validates IDs. Ownership checks and updates belong to member 1;
+        exceptions propagate unchanged. No database lifecycle is managed here.
+        """
+        return cast(UsageMemoryStore, self._store).mark_used(user_id, memory_ids)

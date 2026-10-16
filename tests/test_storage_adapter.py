@@ -1,4 +1,4 @@
-"""Read-only adapter tests: no storage package import or SQLite connection."""
+"""Storage adapter tests: no storage package import or SQLite connection."""
 
 from copy import deepcopy
 from types import MappingProxyType
@@ -42,6 +42,8 @@ class SpyStore:
                                     records(), [0.1, 0.9], ["first", "second"])]
         self.calls = []
         self.error = None
+        self.write_result = {"duplicate": False, "changes": []}
+        self.mark_result = None
 
     def get_all_memories(self, user_id, session_id):
         self.calls.append(("all", user_id, session_id))
@@ -55,6 +57,16 @@ class SpyStore:
             raise self.error
         return self.relevant_result
 
+    def apply_candidates(self, user_id, session_id, turn_id, payload):
+        self.calls.append(("apply", user_id, session_id, turn_id, payload))
+        if self.error is not None:
+            raise self.error
+        return self.write_result
+    def mark_used(self, user_id, memory_ids):
+        self.calls.append(("mark_used", user_id, memory_ids))
+        if self.error is not None:
+            raise self.error
+        return self.mark_result
     def __getattr__(self, name):
         # Trap any unexpected store entry, including history, seen or profiles.
         self.calls.append(("forbidden", name))
@@ -158,5 +170,146 @@ class StorageAdapterTests(unittest.TestCase):
                                            ("selective", 7, 3, self.request, 5)])
 
 
+    def test_apply_forwards_complete_payload_unchanged_by_identity(self):
+        payload = {
+            "status": "ok", "source_text": "I like comedy",
+            "candidates": [{"intent": "assert", "about": "self", "layer": "long",
+                            "type": "genre", "value": "comedy", "seen": "unknown",
+                            "sentiment": "like", "strength": "medium",
+                            "evidence": "I like comedy", "extension": {"tags": ["keep"]}}],
+            "current_request": {"genres": ["comedy"], "constraints": {"year_from": None}},
+            "request_source": {"kind": "current_message", "extra": ["保留"]},
+        }
+        before = deepcopy(payload)
+        self.adapter.apply_candidates(7, 3, 11, payload)
+        self.assertEqual(len(self.store.calls), 1)
+        call = self.store.calls[0]
+        self.assertEqual(call[:4], ("apply", 7, 3, 11))
+        self.assertIs(call[4], payload)
+        self.assertEqual(payload, before)
+        for key in ("candidates", "current_request", "request_source"):
+            self.assertIs(call[4][key], payload[key])
+        self.assertIs(call[4]["candidates"][0], payload["candidates"][0])
+        self.assertEqual(call[4], before)
+
+    def test_apply_transparently_forwards_all_extraction_statuses(self):
+        for status in ("ok", "empty", "error"):
+            with self.subTest(status=status):
+                payload = {"status": status, "source_text": "same original message",
+                           "candidates": [], "current_request": None,
+                           "request_source": "fixture"}
+                if status == "error":
+                    payload["error_message"] = "extraction failed"
+                before = deepcopy(payload)
+                result = self.adapter.apply_candidates(7, 3, 1, payload)
+                self.assertIs(result, self.store.write_result)
+                self.assertIs(self.store.calls[-1][4], payload)
+                self.assertEqual(payload, before)
+        self.assertEqual(len(self.store.calls), 3)
+        self.assertTrue(all(call[0] == "apply" for call in self.store.calls))
+
+    def test_apply_returns_original_duplicate_changes_and_extensions(self):
+        for duplicate in (False, True):
+            with self.subTest(duplicate=duplicate):
+                self.store.write_result = {
+                    "duplicate": duplicate,
+                    "changes": [{"memory_id": 9, "op": "add", "reason": "fixture",
+                                 "before": None, "after": {"value": "comedy"}}],
+                    "extension": {"provider": "unchanged"},
+                }
+                before = deepcopy(self.store.write_result)
+                result = self.adapter.apply_candidates(7, 3, 1, {
+                    "status": "ok", "source_text": "comedy", "candidates": []})
+                self.assertIs(result, self.store.write_result)
+                self.assertIs(result["changes"], self.store.write_result["changes"])
+                self.assertEqual(result, before)
+
+    def test_apply_does_not_normalize_missing_or_null_current_request(self):
+        for include_request in (False, True):
+            with self.subTest(include_request=include_request):
+                payload = {"status": "empty", "source_text": "hello", "candidates": []}
+                if include_request:
+                    payload["current_request"] = None
+                before = deepcopy(payload)
+                self.adapter.apply_candidates(7, 3, 1, payload)
+                self.assertEqual(payload, before)
+                self.assertEqual("current_request" in self.store.calls[-1][4], include_request)
+
+    def test_apply_propagates_provider_and_sqlite_errors_unchanged(self):
+        for error in (FakeStoreError(), sqlite3.OperationalError("write unavailable")):
+            with self.subTest(error=type(error).__name__):
+                self.store.error = error
+                payload = {"status": "ok", "source_text": "comedy", "candidates": []}
+                before = deepcopy(payload)
+                with self.assertRaises(type(error)) as raised:
+                    self.adapter.apply_candidates(7, 3, 1, payload)
+                self.assertIs(raised.exception, error)
+                self.assertEqual(payload, before)
+                self.assertIs(self.store.calls[-1][4], payload)
+
+    def test_apply_leaves_business_validation_and_turn_rules_to_provider(self):
+        # Intentionally invalid candidate/turn: the Fake records forwarding,
+        # not acceptance by real member 1. The adapter must not duplicate rules.
+        payload = {"status": "ok", "source_text": "raw text",
+                   "candidates": [{"strength": "not-a-valid-strength", "movie_id": -1}]}
+        before = deepcopy(payload)
+        self.adapter.apply_candidates(7, 3, 0, payload)
+        self.assertEqual(self.store.calls, [("apply", 7, 3, 0, payload)])
+        self.assertEqual(payload, before)
+
+    def test_mark_used_forwards_user_and_same_id_list(self):
+        ids = [9, 2, 9]
+        before = list(ids)
+        self.assertIsNone(self.adapter.mark_used(7, ids))
+        self.assertEqual(self.store.calls, [("mark_used", 7, [9, 2, 9])])
+        self.assertIs(self.store.calls[0][2], ids)
+        self.assertEqual(ids, before)
+
+    def test_mark_used_empty_list_is_forwarded_without_retrieval(self):
+        ids = []
+        self.assertIsNone(self.adapter.mark_used(7, ids))
+        self.assertEqual(self.store.calls, [("mark_used", 7, [])])
+        self.assertIs(self.store.calls[0][2], ids)
+        self.assertEqual(ids, [])
+
+    def test_mark_used_does_not_validate_filter_sort_or_deduplicate_ids(self):
+        # Invalid/non-owned IDs are member 1's responsibility. This Fake only
+        # verifies forwarding; it does not claim real storage accepts them.
+        ids = [9, -1, 0, 2, 9, 999999]
+        before = list(ids)
+        self.adapter.mark_used(7, ids)
+        self.assertEqual(ids, before)
+        self.assertIs(self.store.calls[0][2], ids)
+        self.assertEqual(self.store.calls, [("mark_used", 7, before)])
+
+    def test_mark_used_forwards_only_explicit_ids_not_retrieved_ids(self):
+        self.adapter.get_all_memories(7, 3)
+        ids = [2]
+        self.adapter.mark_used(7, ids)
+        self.assertEqual(self.store.calls, [("all", 7, 3), ("mark_used", 7, [2])])
+        self.assertIs(self.store.calls[-1][2], ids)
+        self.assertEqual(ids, [2])
+
+    def test_mark_used_returns_provider_result_without_processing(self):
+        # An out-of-contract sentinel distinguishes direct return from an
+        # implicit None. Real member 1 normally returns None.
+        sentinel = object()
+        self.store.mark_result = sentinel
+        self.assertIs(self.adapter.mark_used(7, [2]), sentinel)
+        self.assertEqual(self.store.calls, [("mark_used", 7, [2])])
+
+    def test_mark_used_propagates_provider_and_sqlite_exceptions(self):
+        for error in (FakeStoreError(), sqlite3.OperationalError("feedback failed")):
+            with self.subTest(error=type(error).__name__):
+                self.store.calls.clear()
+                self.store.error = error
+                ids = [9, 2, 9]
+                before = list(ids)
+                with self.assertRaises(type(error)) as raised:
+                    self.adapter.mark_used(7, ids)
+                self.assertIs(raised.exception, error)
+                self.assertEqual(ids, before)
+                self.assertIs(self.store.calls[0][2], ids)
+                self.assertEqual(self.store.calls, [("mark_used", 7, before)])
 if __name__ == "__main__":
     unittest.main()
