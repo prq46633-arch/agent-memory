@@ -26,6 +26,8 @@ store.end_session(sid)
 
 每个请求新建一个连接（`open_db` 一次），不要在多个线程之间共用。
 
+`open_db` 会自动把旧版数据库升级到当前表结构（版本号记在 SQLite 的 `user_version` 里），已有记忆全部保留。旧库不用删，也不用手动处理。升级过程有事务保护，重复执行安全；已是最新版本时直接跳过，不占写锁。
+
 运行时需要让 Python 找到 `src/`：在仓库根目录执行 `set PYTHONPATH=src`（Windows）或 `export PYTHONPATH=src`（Mac/Linux）。
 
 ## 测试

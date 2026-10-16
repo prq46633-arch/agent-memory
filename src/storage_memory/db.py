@@ -39,10 +39,60 @@ def connect(db_path: str = ":memory:") -> sqlite3.Connection:
     return conn
 
 
+#: 表结构版本号，存在 SQLite 文件头的 user_version 里。
+#: 0 = 没有记录版本的旧库（v3 及以前），2 = 当前版本（v3.1）。
+SCHEMA_VERSION = 2
+
+#: 旧版（v3）的电影唯一索引：只看片名，不看年份。
+#: 它会把 Dune（1984）和 Dune（2021）当成同一部，升级时必须删掉。
+_OLD_MOVIE_TITLE_INDEX = "uq_mem_movie_title"
+_NEW_MOVIE_TITLE_INDEX = "uq_mem_movie_title_year"
+
+
 def init_db(conn: sqlite3.Connection) -> None:
-    """按 schema.sql 建表。脚本里全是 IF NOT EXISTS，重复执行不会报错。"""
+    """按 schema.sql 建表，再把旧版数据库升级到当前版本。
+
+    schema.sql 里全是 IF NOT EXISTS，只会补上缺的表和索引，不会删除旧的东西。
+    所以从旧版升级时，旧索引要靠 migrate() 明确删掉（④第二轮复审发现）。
+    新库和旧库都走这一个入口，重复执行不会报错。
+    """
     conn.executescript(SCHEMA_PATH.read_text(encoding="utf-8"))
     conn.commit()
+    migrate(conn)
+
+
+def _index_exists(conn: sqlite3.Connection, name: str) -> bool:
+    row = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = ?", (name,)
+    ).fetchone()
+    return row is not None
+
+
+def migrate(conn: sqlite3.Connection) -> None:
+    """把旧版数据库升级到 SCHEMA_VERSION，保留全部已有数据。
+
+    v3 → v3.1：删除旧索引 uq_mem_movie_title。新索引 uq_mem_movie_title_year
+    由 schema.sql 建好；新索引比旧索引多了年份这一列，所以旧库里已有的数据
+    一定满足新索引，建索引不会失败，也不需要改动任何一行数据。
+
+    三条保证：
+    1. 事务保护：检查、删除、写版本号在同一个事务里，中途出错全部撤回，
+       旧索引还在，数据库仍是完整的旧版本。
+    2. 先确认新索引已经存在，再删旧索引。顺序反过来的话，中间会有一段时间
+       数据库里没有任何片名唯一约束。
+    3. 重复执行安全：已经是新版本就直接返回；DROP 用 IF EXISTS。
+    """
+    version = conn.execute("PRAGMA user_version").fetchone()[0]
+    if version >= SCHEMA_VERSION and not _index_exists(conn, _OLD_MOVIE_TITLE_INDEX):
+        return  # 已是最新版本，不拿写锁，避免每个请求开连接时都排队
+
+    with transaction(conn):
+        if not _index_exists(conn, _NEW_MOVIE_TITLE_INDEX):
+            raise RuntimeError(
+                f"升级中止：新索引 {_NEW_MOVIE_TITLE_INDEX} 不存在，"
+                f"旧索引 {_OLD_MOVIE_TITLE_INDEX} 保留，数据未改动")
+        conn.execute(f"DROP INDEX IF EXISTS {_OLD_MOVIE_TITLE_INDEX}")
+        conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
 
 def open_db(db_path: str = ":memory:") -> sqlite3.Connection:

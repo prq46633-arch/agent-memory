@@ -21,17 +21,41 @@ def cand(**kw):
                 seen="unknown", sentiment="like", strength="medium", evidence="x")
     base.update(kw); return base
 
+BARRIER_TIMEOUT = 10   # 秒：等其他线程到齐的上限
+JOIN_TIMEOUT = 30      # 秒：等每个线程结束的上限
+
 def run_parallel(n, work):
-    """n 个线程，各自开一个连接，在同一时刻开始执行 work(store, i)。"""
-    results, errors, bar = [None] * n, [], threading.Barrier(n)
+    """n 个线程，各自开一个连接，在同一时刻开始执行 work(store, i)。
+
+    防止测试挂住（④第二轮复审建议）：
+    - 某个线程开连接失败时，abort() 栅栏，其他线程立刻收到 BrokenBarrierError 退出，
+      而不是永远等一个不会到来的线程；
+    - 栅栏和 join 都有超时；超时没结束的线程记为错误。线程设成 daemon，
+      即使真的卡住，脚本也能退出并报告失败。
+    """
+    results, errors, bar = [None] * n, [], threading.Barrier(n, timeout=BARRIER_TIMEOUT)
     def go(i):
-        st = MemoryStore(open_db(PATH))
-        bar.wait()
-        try: results[i] = work(st, i)
-        except Exception as e: errors.append(f"{type(e).__name__}: {e}")
-        finally: st.conn.close()
-    ts = [threading.Thread(target=go, args=(i,)) for i in range(n)]
-    [t.start() for t in ts]; [t.join() for t in ts]
+        st = None
+        try:
+            st = MemoryStore(open_db(PATH))
+        except Exception as e:
+            errors.append(f"线程 {i} 初始化失败 {type(e).__name__}: {e}")
+            bar.abort()
+            return
+        try:
+            bar.wait()
+            results[i] = work(st, i)
+        except threading.BrokenBarrierError:
+            errors.append(f"线程 {i} 栅栏中断（其他线程失败或超时）")
+        except Exception as e:
+            errors.append(f"{type(e).__name__}: {e}")
+        finally:
+            st.conn.close()
+    ts = [threading.Thread(target=go, args=(i,), daemon=True) for i in range(n)]
+    for t in ts: t.start()
+    for t in ts: t.join(timeout=JOIN_TIMEOUT)
+    hung = [t.name for t in ts if t.is_alive()]
+    if hung: errors.append(f"{len(hung)} 个线程 {JOIN_TIMEOUT} 秒内没有结束")
     return results, errors
 
 N = 8
@@ -71,6 +95,14 @@ res, err = run_parallel(N, lambda st, i: st.append_message(sid, 1, "user", "hi")
 check("没有报错", err == [])
 check("只写入 1 条，其余返回重复", res.count(False) == 1 and res.count(True) == N - 1)
 check("messages 表里只有 1 条", s.conn.execute("SELECT count(*) FROM messages").fetchone()[0] == 1)
+
+print("线程初始化失败时，测试不会挂住")
+import time
+PATH = os.path.join(tmp, "不存在的目录", "x.db")   # 打不开，open_db 会报错
+t0 = time.monotonic()
+res, err = run_parallel(N, lambda st, i: None)
+check("所有线程都报告了错误", len(err) == N)
+check(f"很快返回（{time.monotonic() - t0:.2f} 秒，没有等到栅栏超时）", time.monotonic() - t0 < BARRIER_TIMEOUT)
 
 print(f"\n通过 {ok}，失败 {fail}")
 sys.exit(1 if fail else 0)
