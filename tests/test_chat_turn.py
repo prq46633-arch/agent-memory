@@ -5,9 +5,11 @@ import json
 import unittest
 
 from strategy_recommendation.adapters.storage import StorageAdapter
-from strategy_recommendation.chat_turn import ChatTurnError, chat_turn
+from strategy_recommendation.chat_turn import ChatTurnError, DependencyFailure, chat_turn
 from strategy_recommendation.contracts import Strategy
-from strategy_recommendation.validation import RecommendationValidationError
+from storage_memory.store import MemoryStoreError
+from sqlite3 import IntegrityError, OperationalError, ProgrammingError
+from unittest.mock import patch
 
 
 class FakeStore:
@@ -219,9 +221,8 @@ class ChatTurnTests(unittest.TestCase):
             with self.subTest(payload=payload):
                 self.calls.clear()
                 self.extractor.payload = payload
-                with self.assertRaises(ChatTurnError) as raised:
-                    self.run_turn()
-                self.assertEqual(raised.exception.code, "invalid_extraction_status")
+                result = self.run_turn()
+                self.assert_failure(result, "extraction", "invalid_extraction_status")
                 self.assertEqual(self.calls, ["save_user", "extract"])
 
     def test_ok_empty_missing_or_null_request_normalize_without_payload_changes(self):
@@ -240,24 +241,24 @@ class ChatTurnTests(unittest.TestCase):
         for request in ([], "text", True, 1):
             self.calls.clear()
             self.extractor.payload["current_request"] = request
-            with self.assertRaises(ChatTurnError) as raised:
-                self.run_turn()
-            self.assertEqual(raised.exception.code, "invalid_current_request")
+            result = self.run_turn()
+            self.assert_failure(result, "extraction", "invalid_current_request")
             self.assertEqual(self.calls, ["save_user", "extract"])
 
     def test_invalid_recommendation_stops_without_assistant_save(self):
         for parsed in (None, "not parsed JSON", {}, {"recommendations": [{"movie_id": 999, "reason": "虚构", "used_memory_ids": []}]}):
             self.calls.clear()
             self.recommender.parsed = parsed
-            with self.assertRaises(RecommendationValidationError):
-                self.run_turn()
+            result = self.run_turn()
+            self.assertEqual(result["status"], "failed")
+            self.assertEqual(result["recommendation_status"], "failed")
+            self.assertEqual(result["failed_steps"][0]["step"], "recommendation_validate")
             self.assertEqual(self.calls, ["save_user", "extract", "apply", "search", "generate"])
 
     def test_no_memory_reference_rejected(self):
         self.recommender.parsed["recommendations"][0]["used_memory_ids"] = [7]
-        with self.assertRaises(RecommendationValidationError) as raised:
-            self.run_turn()
-        self.assertEqual(raised.exception.code, "no_memory_violation")
+        result = self.run_turn()
+        self.assert_failure(result, "recommendation_validate", "no_memory_violation")
         self.assertNotIn("save_assistant", self.calls)
 
     def test_inputs_not_modified(self):
@@ -272,15 +273,14 @@ class ChatTurnTests(unittest.TestCase):
         self.assertEqual(result["recommendations"], [])
         self.assertIn("未生成", result["reply"])
 
-    def test_dependency_exception_propagates_once_without_retry(self):
-        error = RuntimeError("test dependency failure")
+    def test_dependency_exception_returns_failure_once_without_retry(self):
+        error = DependencyFailure("test dependency failure")
         def fail(*, system_prompt, user_prompt):
             self.calls.append("generate")
             raise error
         self.recommender.generate = fail
-        with self.assertRaises(RuntimeError) as raised:
-            self.run_turn()
-        self.assertIs(raised.exception, error)
+        result = self.run_turn()
+        self.assert_failure(result, "recommendation_generate")
         self.assertEqual(self.calls.count("generate"), 1)
         self.assertNotIn("save_assistant", self.calls)
 
@@ -291,8 +291,8 @@ class ChatTurnTests(unittest.TestCase):
         self.assertEqual(raised.exception.code, "duplicate_assistant_message")
 
 
-    def test_assistant_save_failure_propagates_once_without_usage_feedback(self):
-        error = RuntimeError("assistant persistence failure")
+    def test_assistant_save_failure_returns_partial_once_without_usage_feedback(self):
+        error = OperationalError("assistant persistence failure")
         save_message = self.store.append_message
         attempts = []
 
@@ -305,15 +305,19 @@ class ChatTurnTests(unittest.TestCase):
             return save_message(session_id, turn_id, role, text, meta)
 
         self.store.append_message = append_message
-        with self.assertRaises(RuntimeError) as raised:
-            self.run_turn()
-        self.assertIs(raised.exception, error)
+        result = self.run_turn()
+        self.assert_failure(result, "assistant_message_save", status="partial_success")
+        self.assertEqual(result["recommendation_status"], "generated")
+        self.assertEqual(result["recommendations"], self.recommender.parsed["recommendations"])
+        self.assertIn("合成喜剧", result["reply"])
+        self.assertFalse(result["assistant_message_saved"])
+        self.assertEqual(result["write_status"]["assistant_message"], "unknown")
         self.assertEqual(attempts, ["user", "assistant"])
         self.assertEqual(self.calls, ["save_user", "extract", "apply", "search", "generate", "save_assistant"])
         self.assertEqual([message[2] for message in self.store.messages], ["user"])
         self.assertIs(self.store.payload, self.extractor.payload)
-        # FakeStore.mark_used raises AssertionError on any access, so propagation
-        # of this exact error also verifies that usage feedback was not called.
+        # FakeStore.mark_used raises AssertionError on access; it is never caught.
+        self.assertEqual(result["usage_feedback_status"], "skipped")
 
     def test_storage_history_snapshot_is_not_recommendation_context(self):
         sentinel = "HISTORY_SENTINEL_DO_NOT_LEAK"
@@ -336,6 +340,233 @@ class ChatTurnTests(unittest.TestCase):
         self.assertIs(result["memory_write_result"], self.store.write_result)
         self.assertEqual(result["memory_write_result"], before)
         self.assertEqual(result["memory_write_result"]["changes"][0]["before"]["value"], sentinel)
+
+    def assert_failure(self, result, step, code="dependency_error", status="failed"):
+        self.assertEqual(result["status"], status)
+        self.assertEqual(result["failed_steps"], [{"step": step, "code": code}])
+        self.assertFalse(result["assistant_message_saved"])
+        self.assertEqual(result["usage_feedback_status"], "skipped")
+        self.assertNotIn("SECRET_API_KEY", json.dumps(result["failed_steps"]))
+
+    def install_failure(self, target, name, label, error):
+        def fail(*args, **kwargs):
+            self.calls.append(label)
+            raise error
+        setattr(target, name, fail)
+
+    def test_user_save_failure_marks_write_unknown_and_stops(self):
+        self.install_failure(self.store, "append_message", "save_user", OperationalError("SECRET_API_KEY"))
+        result = self.run_turn()
+        self.assert_failure(result, "user_message_save")
+        self.assertFalse(result["user_message_saved"])
+        self.assertEqual(result["write_status"], {"user_message": "unknown", "candidates": "not_attempted", "assistant_message": "not_attempted"})
+        self.assertIsNone(result["memory_write_result"])
+        self.assertEqual(result["recommendation_status"], "not_started")
+        self.assertEqual(self.calls, ["save_user"])
+
+    def test_extractor_exception_preserves_user_confirmation(self):
+        self.install_failure(self.extractor, "extract", "extract", DependencyFailure("SECRET_API_KEY"))
+        result = self.run_turn()
+        self.assert_failure(result, "extraction")
+        self.assertTrue(result["user_message_saved"])
+        self.assertEqual(result["write_status"]["user_message"], "confirmed")
+        self.assertEqual(result["write_status"]["candidates"], "not_attempted")
+        self.assertIsNone(result["reply"])
+        self.assertEqual(self.calls, ["save_user", "extract"])
+
+    def test_candidate_write_exception_is_unknown_not_empty_success(self):
+        self.install_failure(self.store, "apply_candidates", "apply", MemoryStoreError("invalid_value", "SECRET_API_KEY"))
+        result = self.run_turn()
+        self.assert_failure(result, "apply_candidates", "invalid_value")
+        self.assertTrue(result["user_message_saved"])
+        self.assertIsNone(result["memory_write_result"])
+        self.assertEqual(result["write_status"]["candidates"], "unknown")
+        self.assertEqual(self.calls, ["save_user", "extract", "apply"])
+
+    def test_movie_query_exception_preserves_confirmed_candidate_write(self):
+        self.install_failure(self.movies, "search_movies", "search", DependencyFailure("SECRET_API_KEY"))
+        result = self.run_turn()
+        self.assert_failure(result, "movie_query")
+        self.assertIs(result["memory_write_result"], self.store.write_result)
+        self.assertEqual(result["write_status"]["candidates"], "confirmed")
+        self.assertEqual(result["recommendation_status"], "not_started")
+        self.assertEqual(self.calls, ["save_user", "extract", "apply", "search"])
+
+    def test_filter_error_is_distinct_from_empty_candidates(self):
+        self.extractor.payload["current_request"]["exclude_genres"] = ["comedy|romance"]
+        result = self.run_turn()
+        self.assert_failure(result, "candidate_filter")
+        self.assertIsNone(result["reply"])
+        self.assertNotIn("generate", self.calls)
+        self.assertNotIn("save_assistant", self.calls)
+
+    def test_prompt_serialization_error_is_not_generation_success(self):
+        self.extractor.payload["current_request"]["extension"] = {"opaque": object()}
+        result = self.run_turn()
+        self.assert_failure(result, "prompt_build")
+        self.assertEqual(result["recommendation_status"], "failed")
+        self.assertNotIn("generate", self.calls)
+        self.assertNotIn("save_assistant", self.calls)
+
+    def test_empty_candidates_assistant_failure_keeps_deterministic_reply(self):
+        self.movies.candidates = []
+        save = self.store.append_message
+        def append(session_id, turn_id, role, text, meta=None):
+            if role == "assistant":
+                self.calls.append("save_assistant")
+                raise OperationalError("SECRET_API_KEY")
+            return save(session_id, turn_id, role, text, meta)
+        self.store.append_message = append
+        result = self.run_turn()
+        self.assert_failure(result, "assistant_message_save", status="partial_success")
+        self.assertEqual(result["recommendations"], [])
+        self.assertIn("没有符合", result["reply"])
+        self.assertEqual(result["recommendation_status"], "generated")
+        self.assertEqual(self.calls, ["save_user", "extract", "apply", "search", "save_assistant"])
+
+    def test_failure_after_actual_message_write_does_not_claim_rollback(self):
+        save = self.store.append_message
+        def append(*args, **kwargs):
+            save(*args, **kwargs)
+            raise OperationalError("SECRET_API_KEY after commit")
+        self.store.append_message = append
+        result = self.run_turn()
+        self.assert_failure(result, "user_message_save")
+        self.assertEqual(len(self.store.messages), 1)
+        self.assertFalse(result["user_message_saved"])
+        self.assertEqual(result["write_status"]["user_message"], "unknown")
+        self.assertEqual(self.calls, ["save_user"])
+
+    def test_failure_after_candidate_write_does_not_claim_rollback(self):
+        apply = self.store.apply_candidates
+        def write(*args, **kwargs):
+            apply(*args, **kwargs)
+            raise OperationalError("SECRET_API_KEY after commit")
+        self.store.apply_candidates = write
+        result = self.run_turn()
+        self.assert_failure(result, "apply_candidates")
+        self.assertIs(self.store.payload, self.extractor.payload)
+        self.assertEqual(result["write_status"]["candidates"], "unknown")
+        self.assertIsNone(result["memory_write_result"])
+        self.assertEqual(self.calls.count("apply"), 1)
+
+    def test_control_and_assertion_errors_are_not_swallowed(self):
+        for error in (KeyboardInterrupt(), SystemExit(2), AssertionError("forbidden history")):
+            with self.subTest(error=type(error).__name__):
+                self.calls.clear()
+                self.install_failure(self.extractor, "extract", "extract", error)
+                with self.assertRaises(type(error)):
+                    self.run_turn()
+                self.assertEqual(self.calls, ["save_user", "extract"])
+
+    def test_unknown_provider_code_cannot_leak_into_failed_steps(self):
+        self.install_failure(self.store, "apply_candidates", "apply", MemoryStoreError("SECRET_API_KEY", "private prompt"))
+        result = self.run_turn()
+        self.assert_failure(result, "apply_candidates")
+        self.assertNotIn("private prompt", json.dumps(result))
+
+    def test_memory_selection_programming_error_propagates_and_stops_query(self):
+        error = ValueError("internal selection bug")
+        with patch("strategy_recommendation.chat_turn.select_no_memories", side_effect=error):
+            with self.assertRaises(ValueError) as raised:
+                self.run_turn()
+        self.assertIs(raised.exception, error)
+        self.assertIs(self.store.payload, self.extractor.payload)
+        self.assertNotIn("search", self.calls)
+
+    def test_malformed_storage_ack_is_unknown_not_confirmed(self):
+        for response in (None, {}, {"duplicate": False}, {"duplicate": "false", "message": {}}):
+            with self.subTest(response=response):
+                self.calls.clear()
+                self.store.append_message = lambda *args, **kwargs: response
+                result = self.run_turn()
+                self.assert_failure(result, "user_message_save", "invalid_storage_result")
+                self.assertEqual(result["write_status"]["user_message"], "unknown")
+                self.assertFalse(result["user_message_saved"])
+                self.assertEqual(self.calls, [])
+
+    def test_success_confirms_all_writes(self):
+        result = self.run_turn()
+        self.assertEqual(result["write_status"], {"user_message": "confirmed", "candidates": "confirmed", "assistant_message": "confirmed"})
+        self.assertEqual(result["failed_steps"], [])
+
+    def test_internal_message_ack_type_error_propagates(self):
+        error = TypeError("internal acknowledgement bug")
+        with patch("strategy_recommendation.chat_turn._message_ack", side_effect=error):
+            with self.assertRaises(TypeError) as raised:
+                self.run_turn()
+        self.assertIs(raised.exception, error)
+        self.assertEqual(self.calls, ["save_user"])
+
+    def test_selection_not_implemented_propagates(self):
+        error = NotImplementedError("selection implementation missing")
+        with patch("strategy_recommendation.chat_turn.select_no_memories", side_effect=error):
+            with self.assertRaises(NotImplementedError) as raised:
+                self.run_turn()
+        self.assertIs(raised.exception, error)
+        self.assertEqual(self.calls, ["save_user", "extract", "apply"])
+
+    def test_extractor_not_implemented_propagates(self):
+        error = NotImplementedError("extractor implementation missing")
+        self.install_failure(self.extractor, "extract", "extract", error)
+        with self.assertRaises(NotImplementedError) as raised:
+            self.run_turn()
+        self.assertIs(raised.exception, error)
+        self.assertEqual(self.calls, ["save_user", "extract"])
+
+    def test_unclassified_errors_propagate_at_external_calls(self):
+        for target_name, method, label, prefix in (
+            ("store", "append_message", "save_user", []),
+            ("store", "apply_candidates", "apply", ["save_user", "extract"]),
+            ("extractor", "extract", "extract", ["save_user"]),
+            ("movies", "search_movies", "search", ["save_user", "extract", "apply"]),
+            ("recommender", "generate", "generate", ["save_user", "extract", "apply", "search"]),
+        ):
+            for error_type in (RuntimeError, TypeError, ValueError, NotImplementedError,
+                               RecursionError, AssertionError, KeyError, AttributeError):
+                with self.subTest(target=target_name, error=error_type.__name__):
+                    self.setUp()
+                    error = error_type("unclassified failure")
+                    self.install_failure(getattr(self, target_name), method, label, error)
+                    with self.assertRaises(error_type) as raised:
+                        self.run_turn()
+                    self.assertIs(raised.exception, error)
+                    self.assertEqual(self.calls, prefix + [label])
+
+    def test_sqlite_programming_error_propagates_but_constraint_failure_is_safe(self):
+        error = ProgrammingError("connection used incorrectly")
+        self.install_failure(self.store, "append_message", "save_user", error)
+        with self.assertRaises(ProgrammingError) as raised:
+            self.run_turn()
+        self.assertIs(raised.exception, error)
+        self.assertEqual(self.calls, ["save_user"])
+        self.setUp()
+        self.install_failure(self.store, "append_message", "save_user", IntegrityError("SECRET_API_KEY"))
+        result = self.run_turn()
+        self.assert_failure(result, "user_message_save")
+        self.assertEqual(result["write_status"]["user_message"], "unknown")
+        self.assertEqual(self.calls, ["save_user"])
+
+    def test_public_validation_boundaries_do_not_catch_unrelated_programming_errors(self):
+        for function in ("filter_movie_candidates", "build_recommendation_prompt", "validate_recommendations"):
+            for error_type in (NotImplementedError, RecursionError, AssertionError, KeyError):
+                with self.subTest(function=function, error=error_type.__name__):
+                    self.setUp()
+                    error = error_type("implementation bug")
+                    with patch("strategy_recommendation.chat_turn." + function, side_effect=error):
+                        with self.assertRaises(error_type) as raised:
+                            self.run_turn()
+                    self.assertIs(raised.exception, error)
+                    self.assertNotIn("save_assistant", self.calls)
+
+    def test_reply_formatting_type_error_propagates(self):
+        class BrokenTitle(str):
+            def __format__(self, spec):
+                raise TypeError("reply formatting bug")
+        self.movies.candidates[0]["title"] = BrokenTitle("synthetic title")
+        with self.assertRaisesRegex(TypeError, "reply formatting bug"):
+            self.run_turn()
+        self.assertEqual(self.calls, ["save_user", "extract", "apply", "search", "generate"])
 
 if __name__ == "__main__":
     unittest.main()
