@@ -15,7 +15,9 @@ def memory_fixture():
     for index in range(16):
         is_movie = index >= 8
         records.append({
-            "memory_id": index + 1,
+            "memory_id": index + 1, "user_id": 42, "movie_year": None,
+            "created_at": "2026-10-16T08:00:00Z",
+            "updated_at": "2026-10-16T08:00:00Z", "last_used_at": None,
             "about": "self",
             "layer": ("long", "short", "event")[index % 3],
             "type": "movie" if is_movie else "genre",

@@ -9,10 +9,12 @@ from strategy_recommendation.prompt import build_recommendation_prompt
 
 
 def memory(memory_id):
-    return {"memory_id": memory_id, "about": "self", "layer": "long",
+    return {"memory_id": memory_id, "user_id": 7, "movie_id": None, "movie_year": None, "about": "self", "layer": "long",
             "type": "genre", "value": "comedy", "movie_title": None,
             "seen": "unknown", "sentiment": "dislike", "confidence": 0.8,
-            "status": "active", "extension": {"tags": ["keep"]}}
+            "status": "active", "source_text": None, "session_id": 3,
+            "created_at": "2026-10-16T08:00:00Z",
+            "updated_at": "2026-10-16T08:00:00Z", "last_used_at": None, "extension": {"tags": ["keep"]}}
 
 
 class PromptTests(unittest.TestCase):

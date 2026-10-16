@@ -5,7 +5,7 @@ TypedDict provides static descriptions, not runtime payload validation.
 """
 
 from enum import Enum
-from typing import Literal, Mapping, NotRequired, Protocol, TypedDict
+from typing import Literal, Mapping, Protocol, TypedDict
 
 
 class Strategy(str, Enum):
@@ -15,29 +15,31 @@ class Strategy(str, Enum):
 
 
 class Memory(TypedDict):
-    """08 section 2 read projection; extra storage fields are preserved upstream.
+    """Read contract aligned with member 1's persisted Memory dictionary.
 
-    movie_id is an integer or null (08 sections 1 and 5). Its presence in
-    every Memory is pending confirmation: the section 2 example omits it.
-    No default ID, title normalization or schema completion is performed.
+    All declared keys are present; nullable values remain None, not invented
+    defaults. Persisted created_at/updated_at are strings. This declaration
+    performs no runtime validation, ID matching or database mapping.
     """
 
     memory_id: int
+    user_id: int
     about: Literal["self", "partner", "child", "friend", "family", "other"]
     layer: Literal["short", "long", "event"]
     type: Literal["genre", "style", "actor", "director", "movie", "context", "constraint", "trait"]
     value: str
     movie_title: str | None
-    movie_id: NotRequired[int | None]
+    movie_id: int | None
+    movie_year: int | None
     seen: Literal["yes", "no", "unknown"]
     sentiment: Literal["like", "dislike", "want", "neutral"]
     confidence: float
     status: Literal["active", "expired", "forgotten", "deleted"]
-    source_text: str
-    session_id: int
+    source_text: str | None
+    session_id: int | None
     created_at: str
     updated_at: str
-    last_used_at: str
+    last_used_at: str | None
 
 
 class RelevantMemory(Memory):

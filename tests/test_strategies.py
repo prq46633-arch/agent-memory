@@ -63,7 +63,7 @@ class NoMemoryTests(unittest.TestCase):
 
     def test_each_call_returns_a_fresh_empty_list(self):
         first = select_no_memories("no", "Comedy", {})
-        first.append({"memory_id": 999})
+        first.append(all_memory_fixture()[0])
         self.assertEqual(select_no_memories("no", "Comedy", {}), [])
 
 
@@ -97,6 +97,9 @@ class FakeMemoryRetrieval:
 def all_memory_fixture():
     base = {
         "about": "self", "type": "movie", "value": "example",
+        "user_id": 42, "movie_year": None, "source_text": None, "session_id": 3,
+        "created_at": "2026-10-16T08:00:00Z",
+        "updated_at": "2026-10-16T08:00:00Z", "last_used_at": None,
         "movie_title": "Example", "movie_id": None,
         "seen": "unknown", "sentiment": "like", "confidence": 0.75,
         "status": "active",
