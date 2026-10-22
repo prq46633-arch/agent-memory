@@ -34,7 +34,7 @@ class World:
         self.t += 1; self.clock.advance(1)
         r = self.s.apply_candidates(user, sid, self.t, {"status":"ok","source_text":f"s{self.t}","candidates":list(cands)})
         return [c["memory_id"] for c in r["changes"] if c["memory_id"]]
-    def end(self, sid): self.clock.advance(1); self.s.end_session(sid)
+    def end(self, sid): self.clock.advance(1); self.s.end_session(7, sid)
 
 def raises(code, f):
     try: f(); return False

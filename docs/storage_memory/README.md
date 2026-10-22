@@ -21,7 +21,7 @@ from storage_memory.store import MemoryStore, MemoryStoreError
 store = MemoryStore(open_db("memory.db"))
 sid = store.start_session(user_id=7)
 store.apply_candidates(7, sid, 1, payload)        # payload 是③的输出，原样传入
-store.end_session(sid)
+store.end_session(7, sid)
 ```
 
 每个请求新建一个连接（`open_db` 一次），不要在多个线程之间共用。

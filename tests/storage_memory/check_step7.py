@@ -47,7 +47,7 @@ w.say(s1, cand(value="sci-fi"))                                    # 强化
 [short]  = w.say(s1, cand(layer="short", value="comedy", sentiment="want"))
 [gf]     = w.say(s1, cand(about="partner", type="actor", value="Adam Sandler"))
 [dune]   = w.say(s1, cand(layer="event", type="movie", value="", movie_title="Dune", seen="yes"))
-w.clock.advance(1); s.end_session(s1)
+w.clock.advance(1); s.end_session(7, s1)
 s.start_session(8)
 
 print("list_memories")
@@ -116,7 +116,7 @@ check("重复时什么都没改", s.list_memories(7, layer="short")[0]["memory_i
 [west] = w.say(s2, cand(layer="short", value="western"))
 r = s.edit_memory(7, west, {"layer": "long"})
 check("短期手动改成长期", r["memory"]["layer"] == "long")
-s.end_session(s2)
+s.end_session(7, s2)
 check("手动改成长期的，会话结束时不过期", s.list_memories(7, layer="long", status="active") and any(m["memory_id"] == west for m in s.list_memories(7)))
 
 print("delete_memory")
@@ -138,29 +138,40 @@ check("删除 Dune 之后，它不在看过列表里",
 print("append_message / get_messages")
 w = World(); s = w.s
 sid = w.new_session()
-r1 = s.append_message(sid, 1, "user", "I want a comedy")
-r2 = s.append_message(sid, 1, "assistant", "How about Superbad?", meta={"strategy": "selective", "recommendations": [{"title": "Superbad"}]})
+r1 = s.append_message(7, sid, 1, "user", "I want a comedy")
+r2 = s.append_message(7, sid, 1, "assistant", "How about Superbad?", meta={"strategy": "selective", "recommendations": [{"title": "Superbad"}]})
 check("写入成功", r1["duplicate"] is False and r1["message"]["message_id"] == 1)
 check("meta 原样存取", r2["message"]["meta"] == {"strategy": "selective", "recommendations": [{"title": "Superbad"}]})
 check("用户消息 meta 为 null", r1["message"]["meta"] is None)
 w.clock.advance(2)
-s.append_message(sid, 2, "user", "Something with Adam Sandler")
+s.append_message(7, sid, 2, "user", "Something with Adam Sandler")
 check("写入后更新了会话的最后活动时间",
       s.conn.execute("SELECT last_active_at FROM sessions WHERE session_id=?", (sid,)).fetchone()[0] == w.clock())
-again = s.append_message(sid, 1, "user", "I want a comedy")
+again = s.append_message(7, sid, 1, "user", "I want a comedy")
 check("同一轮同一角色、正文相同：duplicate=true，不重复写", again["duplicate"] and again["message"]["message_id"] == 1)
 check("条数没变", s.conn.execute("SELECT count(*) FROM messages").fetchone()[0] == 3)
-again = s.append_message(sid, 1, "assistant", "How about Superbad?", meta={"strategy": "all"})
+again = s.append_message(7, sid, 1, "assistant", "How about Superbad?", meta={"strategy": "all"})
 check("重复写入时 meta 以第一次为准", again["message"]["meta"]["strategy"] == "selective")
-check("同一轮同一角色、正文不同 → turn_conflict", raises("turn_conflict", lambda: s.append_message(sid, 1, "user", "Something else")))
-check("role 非法 → invalid_value", raises("invalid_value", lambda: s.append_message(sid, 3, "system", "x")))
-check("turn_id=0 → invalid_value", raises("invalid_value", lambda: s.append_message(sid, 0, "user", "x")))
-check("meta 不是对象 → invalid_value", raises("invalid_value", lambda: s.append_message(sid, 3, "user", "x", meta="hi")))
-check("meta 转不成 JSON → invalid_value", raises("invalid_value", lambda: s.append_message(sid, 3, "user", "x", meta={"a": object()})))
-check("会话不存在 → session_not_found", raises("session_not_found", lambda: s.append_message(999, 1, "user", "x")))
-s.append_message(sid, 2, "assistant", "Try Grown Ups")
-s.append_message(sid, 3, "assistant", "Or Click")           # 先写助手、再写用户，读出来仍是用户在前
-s.append_message(sid, 3, "user", "Anything else?")
+check("同一轮同一角色、正文不同 → turn_conflict", raises("turn_conflict", lambda: s.append_message(7, sid, 1, "user", "Something else")))
+check("role 非法 → invalid_value", raises("invalid_value", lambda: s.append_message(7, sid, 3, "system", "x")))
+check("turn_id=0 → invalid_value", raises("invalid_value", lambda: s.append_message(7, sid, 0, "user", "x")))
+check("meta 不是对象 → invalid_value", raises("invalid_value", lambda: s.append_message(7, sid, 3, "user", "x", meta="hi")))
+check("meta 转不成 JSON → invalid_value", raises("invalid_value", lambda: s.append_message(7, sid, 3, "user", "x", meta={"a": object()})))
+check("会话不存在 → session_not_found", raises("session_not_found", lambda: s.append_message(7, 999, 1, "user", "x")))
+# 归属校验（④要求，2026-10-22）：别的用户不能往这个会话写消息
+n_before = s.conn.execute("SELECT count(*) FROM messages").fetchone()[0]
+active_before = s.conn.execute("SELECT last_active_at FROM sessions WHERE session_id=?", (sid,)).fetchone()[0]
+w.clock.advance(5)
+check("别人的会话 → session_not_found（④发现的越权写入）",
+      raises("session_not_found", lambda: s.append_message(8, sid, 9, "user", "hack")))
+check("越权写入什么都没写", s.conn.execute("SELECT count(*) FROM messages").fetchone()[0] == n_before)
+check("越权写入没有更新会话活动时间",
+      s.conn.execute("SELECT last_active_at FROM sessions WHERE session_id=?", (sid,)).fetchone()[0] == active_before)
+check("越权写入时同轮重复内容也报 session_not_found，不返回别人的消息",
+      raises("session_not_found", lambda: s.append_message(8, sid, 1, "user", "I want a comedy")))
+s.append_message(7, sid, 2, "assistant", "Try Grown Ups")
+s.append_message(7, sid, 3, "assistant", "Or Click")           # 先写助手、再写用户，读出来仍是用户在前
+s.append_message(7, sid, 3, "user", "Anything else?")
 msgs = s.get_messages(7, sid)
 check("全部 6 条", len(msgs) == 6)
 check("按轮次，同一轮用户在前助手在后", [(m["turn_id"], m["role"]) for m in msgs] ==
@@ -171,8 +182,10 @@ check("last_n=2 是最近 2 轮（4 条），不是 2 条", [(m["turn_id"], m["r
 check("last_n=0 → invalid_value", raises("invalid_value", lambda: s.get_messages(7, sid, last_n=0)))
 s.start_session(8)
 check("别人的会话 → session_not_found", raises("session_not_found", lambda: s.get_messages(8, sid)))
-s.end_session(sid)
-check("会话结束后不能再写 → session_ended", raises("session_ended", lambda: s.append_message(sid, 4, "user", "x")))
+s.end_session(7, sid)
+check("会话结束后不能再写 → session_ended", raises("session_ended", lambda: s.append_message(7, sid, 4, "user", "x")))
+check("别人的已结束会话 → session_not_found，不暴露“已结束”",
+      raises("session_not_found", lambda: s.append_message(8, sid, 4, "user", "x")))
 check("会话结束后还能读", len(s.get_messages(7, sid)) == 6)
 check("消息不受记忆规则影响（结束会话不删消息）", s.conn.execute("SELECT count(*) FROM messages").fetchone()[0] == 6)
 
