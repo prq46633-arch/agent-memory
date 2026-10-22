@@ -10,7 +10,7 @@
     store = MemoryStore(open_db("memory.db"))
     sid = store.start_session(user_id=7)
     ...
-    store.end_session(sid)
+    store.end_session(7, sid)
 
 为什么做成一个类，而不是一堆函数：每个接口都要用到同一个数据库连接、同一份配置、
 同一个取时间的函数。放在对象里，08 的函数签名就能保持原样（不用每个都多一个 conn 参数），
@@ -137,14 +137,16 @@ class MemoryStore:
                 (user_id, now, now))
             return cur.lastrowid
 
-    def end_session(self, session_id: int) -> list:
+    def end_session(self, user_id: int, session_id: int) -> list:
         """结束会话，做会话结束时的记忆整理，返回这一步产生的变化（08 第三部分）。
 
         幂等：已经结束过的会话再调用，直接返回空列表，不报错、不重复整理。
         因为“结束对话”按钮、“新建对话”、超时补结束可能先后触发多次。
-        会话不存在才报错。
+        会话不存在、或不属于这个 user_id，报 session_not_found（④要求，2026-10-22）。
+        归属检查和整理在同一个事务里，中间不会被别的请求插进来。
         """
         with transaction(self.conn):
+            self._own_session(user_id, session_id)
             return self._end_session_locked(session_id, ended_at=None)
 
     def _end_session_locked(self, session_id: int, ended_at: Optional[str]) -> list:
@@ -697,14 +699,18 @@ class MemoryStore:
     # 08 第四（补）部分。聊天记录和记忆是两回事：记忆是提炼出的结果，
     # 消息是原始对话，不衰减、不遗忘，删除记忆也不会删除消息。
 
-    def append_message(self, session_id: int, turn_id: int, role: str, text: str,
-                       meta: Optional[dict] = None) -> dict:
+    def append_message(self, user_id: int, session_id: int, turn_id: int, role: str,
+                       text: str, meta: Optional[dict] = None) -> dict:
         """保存一条聊天消息。④在 /chat 里每轮调用：用户消息一次，助手消息一次。
 
         返回 {"message": ..., "duplicate": bool}。
         同一个 (session_id, turn_id, role) 再写一次：正文相同就返回已有的
         （duplicate=true，meta 以第一次为准）；正文不同说明编号冲突，报 turn_conflict。
         meta 的结构由④定，这里只原样存取，不解析。
+
+        归属检查、会话状态检查和写入在同一个事务里（④要求，2026-10-22）：
+        不先单独查一次再写，避免两步之间出现时间窗口。
+        会话不存在或不属于这个 user_id → session_not_found；已结束 → session_ended。
         """
         if not isinstance(turn_id, int) or isinstance(turn_id, bool) or turn_id < 1:
             raise MemoryStoreError("invalid_value", f"turn_id 必须是正整数，收到 {turn_id!r}")
@@ -723,7 +729,7 @@ class MemoryStore:
             meta_json = None
 
         with transaction(self.conn):
-            sess = self._get_session(session_id)
+            sess = self._own_session(user_id, session_id)
             if sess["ended_at"] is not None:
                 raise MemoryStoreError("session_ended",
                                        f"会话 {session_id} 已经结束，不能再写入")
