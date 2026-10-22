@@ -1,4 +1,4 @@
-"""No Memory internal turn tests using recording Fakes, without database or LLM."""
+"""No/All internal turn tests using recording Fakes, without database or LLM."""
 
 from copy import deepcopy
 import json
@@ -42,6 +42,17 @@ class FakeStore:
     @property
     def user_profiles(self):
         return self._forbidden()
+
+
+class FakeAllStore(FakeStore):
+    def __init__(self, calls, memories):
+        super().__init__(calls)
+        self.memories = memories
+
+    def get_all_memories(self, user_id, session_id):
+        self.calls.append("get_all")
+        self.retrieval_args = (user_id, session_id)
+        return self.memories
 
 
 class FakeMovieQuery:
@@ -194,8 +205,8 @@ class ChatTurnTests(unittest.TestCase):
                 self.run_turn(candidate_seed=seed)
         self.assertEqual(self.calls, [])
 
-    def test_all_selective_and_invalid_strategies_rejected_before_writes(self):
-        for strategy in ("all", Strategy.ALL, "selective", Strategy.SELECTIVE, "NO", None, [], True):
+    def test_selective_and_invalid_strategies_rejected_before_writes(self):
+        for strategy in ("selective", Strategy.SELECTIVE, "NO", None, [], True):
             with self.subTest(strategy=strategy):
                 with self.assertRaises(ChatTurnError) as raised:
                     self.run_turn(strategy=strategy)
@@ -567,6 +578,144 @@ class ChatTurnTests(unittest.TestCase):
         with self.assertRaisesRegex(TypeError, "reply formatting bug"):
             self.run_turn()
         self.assertEqual(self.calls, ["save_user", "extract", "apply", "search", "generate"])
+
+    def use_all_store(self, ids=(9,)):
+        records = [{
+            "memory_id": mid, "user_id": 7, "about": "self",
+            "layer": ("long", "short", "event")[index % 3], "type": "genre",
+            "value": "comedy", "movie_title": None, "movie_id": None,
+            "movie_year": None, "seen": ("yes", "no", "unknown")[index % 3],
+            "sentiment": "like" if index % 2 else "dislike", "confidence": 0.8,
+            "status": "active", "source_text": "PRIVATE_SOURCE_SENTINEL",
+            "session_id": 3, "created_at": "2026-10-22T08:00:00Z",
+            "updated_at": "2026-10-22T08:00:00Z", "last_used_at": None,
+            "extension": {"private": "PRIVATE_EXTENSION_SENTINEL"},
+        } for index, mid in enumerate(ids)]
+        self.store = FakeAllStore(self.calls, records)
+        self.storage = StorageAdapter(self.store)
+        return records
+
+    def test_all_success_reads_once_after_apply_and_passes_memory_to_prompt(self):
+        self.use_all_store()
+        result = self.run_turn(strategy=Strategy.ALL)
+        self.assertEqual(result["status"], "success")
+        self.assertEqual(result["strategy"], "all")
+        self.assertEqual(self.store.retrieval_args, (7, 3))
+        self.assertEqual(self.calls, ["save_user", "extract", "apply", "get_all", "search", "generate", "save_assistant"])
+        data = json.loads(self.recommender.user_prompt)
+        self.assertEqual(data["strategy"], "all")
+        self.assertEqual(data["current_request"], self.extractor.payload["current_request"])
+        self.assertEqual(data["memories"][0]["memory_id"], 9)
+        self.assertEqual(data["memories"][0]["value"], "comedy")
+        self.assertNotIn("PRIVATE_SOURCE_SENTINEL", self.recommender.user_prompt)
+        self.assertEqual(self.store.messages[-1][4], {"strategy": "all", "recommendations": result["recommendations"]})
+        self.assertEqual(result["usage_feedback_status"], "skipped")
+
+    def test_all_allows_selected_reference_and_passes_same_original_list_to_both_functions(self):
+        from strategy_recommendation.prompt import build_recommendation_prompt
+        from strategy_recommendation.validation import validate_recommendations
+        records = self.use_all_store()
+        self.recommender.parsed["recommendations"][0]["used_memory_ids"] = [9]
+        with patch("strategy_recommendation.chat_turn.build_recommendation_prompt", wraps=build_recommendation_prompt) as build:
+            with patch("strategy_recommendation.chat_turn.validate_recommendations", wraps=validate_recommendations) as validate:
+                result = self.run_turn(strategy="all")
+        self.assertEqual(result["status"], "success")
+        self.assertEqual(result["recommendations"][0]["used_memory_ids"], [9])
+        self.assertIs(build.call_args.args[3], records)
+        self.assertIs(validate.call_args.kwargs["memories"], records)
+        self.assertEqual(result["usage_feedback_status"], "skipped")
+
+    def test_all_rejects_unselected_reference_even_if_in_write_result(self):
+        self.use_all_store()
+        # apply_candidates reports memory 7; only retrieval's memory 9 was sent.
+        self.recommender.parsed["recommendations"][0]["used_memory_ids"] = [7]
+        result = self.run_turn(strategy="all")
+        self.assert_failure(result, "recommendation_validate", "memory_not_provided")
+        self.assertEqual(result["recommendation_status"], "failed")
+        self.assertNotIn("save_assistant", self.calls)
+
+    def test_all_empty_memories_can_recommend_without_references(self):
+        self.use_all_store(ids=())
+        result = self.run_turn(strategy="all")
+        self.assertEqual(result["status"], "success")
+        self.assertEqual(json.loads(self.recommender.user_prompt)["memories"], [])
+        self.assertEqual(result["recommendations"][0]["used_memory_ids"], [])
+        self.assertEqual(self.calls.count("get_all"), 1)
+
+    def test_all_preserves_more_than_ten_memories_duplicates_order_and_original_objects(self):
+        records = self.use_all_store(ids=tuple(range(16, 0, -1)))
+        records.append(records[0])
+        before = deepcopy(records)
+        self.run_turn(strategy="all")
+        projected = json.loads(self.recommender.user_prompt)["memories"]
+        self.assertEqual(len(projected), 17)
+        self.assertEqual([m["memory_id"] for m in projected], [m["memory_id"] for m in records])
+        for record, output in zip(records, projected):
+            for field in ("layer", "sentiment", "seen"):
+                self.assertEqual(output[field], record[field])
+            self.assertNotIn("extension", output)
+        self.assertEqual(records, before)
+        self.assertIs(self.store.memories, records)
+        self.assertIs(records[0], records[-1])
+
+    def test_all_retrieval_known_failure_preserves_write_states_without_retry(self):
+        for error, code in ((MemoryStoreError("session_not_found", "SECRET_API_KEY"), "session_not_found"),
+                            (OperationalError("SECRET_API_KEY"), "dependency_error")):
+            with self.subTest(error=type(error).__name__):
+                self.setUp()
+                self.use_all_store()
+                self.install_failure(self.store, "get_all_memories", "get_all", error)
+                result = self.run_turn(strategy="all")
+                self.assert_failure(result, "memory_selection", code)
+                self.assertEqual(result["strategy"], "all")
+                self.assertEqual(result["recommendation_status"], "not_started")
+                self.assertTrue(result["user_message_saved"])
+                self.assertEqual(result["write_status"], {"user_message": "confirmed", "candidates": "confirmed", "assistant_message": "not_attempted"})
+                self.assertIs(result["memory_write_result"], self.store.write_result)
+                self.assertEqual(self.calls, ["save_user", "extract", "apply", "get_all"])
+
+    def test_all_assistant_save_failure_keeps_validated_recommendation(self):
+        self.use_all_store()
+        self.recommender.parsed["recommendations"][0]["used_memory_ids"] = [9]
+        save = self.store.append_message
+        def append(session_id, turn_id, role, text, meta=None):
+            if role == "assistant":
+                self.calls.append("save_assistant")
+                raise OperationalError("SECRET_API_KEY")
+            return save(session_id, turn_id, role, text, meta)
+        self.store.append_message = append
+        result = self.run_turn(strategy="all")
+        self.assert_failure(result, "assistant_message_save", status="partial_success")
+        self.assertEqual(result["recommendation_status"], "generated")
+        self.assertEqual(result["recommendations"][0]["used_memory_ids"], [9])
+        self.assertIn("合成喜剧", result["reply"])
+        self.assertEqual(result["write_status"], {"user_message": "confirmed", "candidates": "confirmed", "assistant_message": "unknown"})
+        self.assertEqual(self.calls, ["save_user", "extract", "apply", "get_all", "search", "generate", "save_assistant"])
+
+    def test_all_retrieval_programming_errors_propagate(self):
+        for error_type in (TypeError, RuntimeError, NotImplementedError, RecursionError, ProgrammingError, AssertionError):
+            with self.subTest(error=error_type.__name__):
+                self.setUp()
+                self.use_all_store()
+                error = error_type("internal retrieval error")
+                self.install_failure(self.store, "get_all_memories", "get_all", error)
+                with self.assertRaises(error_type) as raised:
+                    self.run_turn(strategy="all")
+                self.assertIs(raised.exception, error)
+                self.assertEqual(self.calls, ["save_user", "extract", "apply", "get_all"])
+
+    def test_switching_all_then_no_does_not_reuse_previous_memory_context(self):
+        self.use_all_store()
+        self.recommender.parsed["recommendations"][0]["used_memory_ids"] = [9]
+        self.assertEqual(self.run_turn(strategy="all")["status"], "success")
+        self.calls.clear()
+        self.store.get_all_memories = self.store._forbidden
+        self.recommender.parsed["recommendations"][0]["used_memory_ids"] = []
+        result = self.run_turn(strategy="no", turn_id=2)
+        self.assertEqual(result["status"], "success")
+        self.assertEqual(result["strategy"], "no")
+        self.assertEqual(json.loads(self.recommender.user_prompt)["memories"], [])
+        self.assertEqual(self.calls, ["save_user", "extract", "apply", "search", "generate", "save_assistant"])
 
 if __name__ == "__main__":
     unittest.main()

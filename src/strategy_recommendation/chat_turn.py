@@ -1,4 +1,4 @@
-"""Internal No Memory turn orchestration with explicit failure/write states."""
+"""Internal No/All Memory turn orchestration with explicit failure/write states."""
 
 from collections.abc import Mapping
 from sqlite3 import IntegrityError, OperationalError
@@ -11,7 +11,7 @@ from .adapters.storage import StorageAdapter
 from .contracts import Strategy
 from .filtering import filter_movie_candidates
 from .prompt import build_recommendation_prompt
-from .strategies import select_no_memories
+from .strategies import select_all_memories, select_no_memories
 from .validation import (
     RecommendationValidationError, ValidatedRecommendation, validate_recommendations,
 )
@@ -79,7 +79,7 @@ class ChatTurnResult(TypedDict):
 
 
 # Catch only published storage business errors and SQLite operational/constraint
-# failures at the three write calls. SQLite ProgrammingError, unknown SDK errors,
+# failures at storage calls. SQLite ProgrammingError, unknown SDK errors,
 # generic built-in exceptions and all control exceptions are not classified here.
 _STORAGE_ERRORS = (MemoryStoreError, OperationalError, IntegrityError)
 _VALIDATION_CODES = frozenset({
@@ -139,7 +139,10 @@ def chat_turn(
     candidate_seed: int | None = None,
     max_recommendations: int = 5,
 ) -> ChatTurnResult:
-    """Run one internally authorized No Memory turn, without retries or history.
+    """Run an authorized No/All turn without retries or historical messages.
+
+    No never retrieves memories. All uses the provider's entire selected list.
+    Usage feedback is intentionally skipped for both strategies in this stage.
 
     Caller owns session authorization and serialization of turns. Parameter and
     duplicate errors propagate. Expected business/dependency errors return safe
@@ -155,14 +158,15 @@ def chat_turn(
         _positive_integer(value, name)
     if not isinstance(message, str) or not message.strip():
         raise ChatTurnError("invalid_message")
-    if not isinstance(strategy, (str, Strategy)) or strategy != Strategy.NO:
+    if not isinstance(strategy, (str, Strategy)) or strategy not in (Strategy.NO, Strategy.ALL):
         raise ChatTurnError("unsupported_strategy")
+    selected_strategy = Strategy(strategy)
     if candidate_seed is not None and type(candidate_seed) is not int:
         raise ChatTurnError("invalid_candidate_seed")
 
     result: ChatTurnResult = {
         "status": "failed", "user_id": user_id, "session_id": session_id,
-        "turn_id": turn_id, "strategy": Strategy.NO.value, "recommendations": [],
+        "turn_id": turn_id, "strategy": selected_strategy.value, "recommendations": [],
         "reply": None, "recommendation_status": "not_started",
         "user_message_saved": False, "assistant_message_saved": False,
         "write_status": {"user_message": "not_attempted", "candidates": "not_attempted",
@@ -206,8 +210,14 @@ def chat_turn(
     result["memory_write_result"] = write_result
     result["write_status"]["candidates"] = "confirmed"
 
-    # Prevalidated No selection is internal logic, not an external failure boundary.
-    memories = select_no_memories(strategy, message, request)
+    if selected_strategy == Strategy.NO:
+        # No retains its separate branch with no storage reads.
+        memories = select_no_memories(selected_strategy, message, request)
+    else:
+        try:
+            memories = select_all_memories(selected_strategy, user_id, session_id, storage)
+        except _STORAGE_ERRORS as error:
+            return _failure(result, "memory_selection", _storage_code(error))
     try:
         raw_candidates = movies.search_movies(limit=candidate_limit, seed=candidate_seed)
     except DependencyFailure:
@@ -222,7 +232,7 @@ def chat_turn(
     if candidates:
         try:
             prompt = build_recommendation_prompt(
-                strategy, message, request, memories, candidates, max_recommendations,
+                selected_strategy, message, request, memories, candidates, max_recommendations,
             )
         except (TypeError, ValueError):
             return _failure(result, "prompt_build", "dependency_error")
@@ -234,7 +244,7 @@ def chat_turn(
             return _failure(result, "recommendation_generate", "dependency_error")
         try:
             recommendations = validate_recommendations(
-                parsed, strategy=strategy, candidates=candidates, memories=memories,
+                parsed, strategy=selected_strategy, candidates=candidates, memories=memories,
                 max_recommendations=max_recommendations,
             )
         except RecommendationValidationError as error:
@@ -253,7 +263,7 @@ def chat_turn(
     result["recommendation_status"] = "generated"
 
     result["write_status"]["assistant_message"] = "unknown"
-    meta = {"strategy": Strategy.NO.value, "recommendations": recommendations}
+    meta = {"strategy": selected_strategy.value, "recommendations": recommendations}
     try:
         assistant_result = storage.append_message(session_id, turn_id, "assistant", reply, meta=meta)
     except _STORAGE_ERRORS as error:
