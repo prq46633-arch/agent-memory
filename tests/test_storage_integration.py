@@ -198,7 +198,7 @@ class StorageIntegrationTests(unittest.TestCase):
     def test_end_session_expires_short_and_retains_long_memory(self):
         self.write(1, [candidate("comedy", layer="short"), candidate("drama", layer="long")])
         self.now = "2026-10-16T08:10:00Z"
-        changes = self.store.end_session(self.session_id)
+        changes = self.store.end_session(self.user_id, self.session_id)
         self.assertIn("expire", [c["op"] for c in changes])
         rows = {row["layer"]: dict(row) for row in self.conn.execute("SELECT * FROM memories")}
         self.assertEqual(rows["short"]["status"], "expired")
@@ -214,8 +214,8 @@ class StorageIntegrationTests(unittest.TestCase):
         meta = {"strategy": "selective", "recommendations": [{"movie_id": 42}],
                 "extension": {"tags": ["保留"]}}
         before = deepcopy(meta)
-        user = self.adapter.append_message(self.session_id, 1, "user", "电影需求")
-        assistant = self.adapter.append_message(self.session_id, 1, "assistant", "电影回复", meta)
+        user = self.adapter.append_message(self.user_id, self.session_id, 1, "user", "电影需求")
+        assistant = self.adapter.append_message(self.user_id, self.session_id, 1, "assistant", "电影回复", meta)
         self.assertFalse(user["duplicate"])
         self.assertFalse(assistant["duplicate"])
         self.assertEqual(meta, before)
@@ -228,11 +228,11 @@ class StorageIntegrationTests(unittest.TestCase):
         self.assertEqual(self.conn.execute("SELECT count(*) FROM messages").fetchone()[0], 2)
 
     def test_message_duplicate_retains_first_meta(self):
-        first = self.adapter.append_message(self.session_id, 1, "assistant", "same",
+        first = self.adapter.append_message(self.user_id, self.session_id, 1, "assistant", "same",
                                             {"strategy": "all", "nested": [1]})
         new_meta = {"strategy": "no", "nested": [2]}
         before = deepcopy(new_meta)
-        again = self.adapter.append_message(self.session_id, 1, "assistant", "same", new_meta)
+        again = self.adapter.append_message(self.user_id, self.session_id, 1, "assistant", "same", new_meta)
         self.assertTrue(again["duplicate"])
         self.assertEqual(again["message"], first["message"])
         self.assertEqual(again["message"]["meta"]["strategy"], "all")
@@ -240,17 +240,17 @@ class StorageIntegrationTests(unittest.TestCase):
         self.assertEqual(self.adapter.get_messages(7, self.session_id), [first["message"]])
 
     def test_message_same_key_different_text_raises_turn_conflict(self):
-        first = self.adapter.append_message(self.session_id, 1, "user", "original")
+        first = self.adapter.append_message(self.user_id, self.session_id, 1, "user", "original")
         with self.assertRaises(MemoryStoreError) as raised:
-            self.adapter.append_message(self.session_id, 1, "user", "different")
+            self.adapter.append_message(self.user_id, self.session_id, 1, "user", "different")
         self.assertEqual(raised.exception.code, "turn_conflict")
         self.assertEqual(self.adapter.get_messages(7, self.session_id), [first["message"]])
 
     def test_message_last_n_counts_rounds_and_provider_orders_roles(self):
         for turn in (3, 1, 2):
             # Insertion order deliberately differs from the provider's order.
-            self.adapter.append_message(self.session_id, turn, "assistant", f"answer {turn}")
-            self.adapter.append_message(self.session_id, turn, "user", f"question {turn}")
+            self.adapter.append_message(self.user_id, self.session_id, turn, "assistant", f"answer {turn}")
+            self.adapter.append_message(self.user_id, self.session_id, turn, "user", f"question {turn}")
         full = self.adapter.get_messages(7, self.session_id)
         self.assertEqual([(m["turn_id"], m["role"]) for m in full],
                          [(1, "user"), (1, "assistant"), (2, "user"),
@@ -262,7 +262,7 @@ class StorageIntegrationTests(unittest.TestCase):
 
     def test_messages_foreign_session_read_is_rejected(self):
         other_session = self.store.start_session(8)
-        self.adapter.append_message(other_session, 1, "user", "private user 8")
+        self.adapter.append_message(8, other_session, 1, "user", "private user 8")
         with self.assertRaises(MemoryStoreError) as raised:
             self.adapter.get_messages(7, other_session)
         self.assertEqual(raised.exception.code, "session_not_found")
@@ -284,7 +284,7 @@ class StorageIntegrationTests(unittest.TestCase):
         sid = self.adapter.start_session(7)
         self.write(1, [candidate("comedy", layer="short"), candidate("drama")], session_id=sid)
         self.now = "2026-10-16T08:10:00Z"
-        changes = self.adapter.end_session(sid)
+        changes = self.adapter.end_session(7, sid)
         self.assertIsInstance(changes, list)
         self.assertEqual([c["op"] for c in changes], ["expire"])
         rows = {r["layer"]: dict(r) for r in self.conn.execute("SELECT * FROM memories")}
@@ -298,11 +298,11 @@ class StorageIntegrationTests(unittest.TestCase):
         self.write(1, [candidate("comedy", layer="short")], session_id=target)
         self.write(1, [candidate("horror", layer="short")], session_id=other)
         other_before = self.adapter.get_all_memories(7, other)
-        first = self.adapter.end_session(target)
+        first = self.adapter.end_session(7, target)
         self.assertEqual([c["op"] for c in first], ["expire"])
         snapshot = [dict(r) for r in self.conn.execute("SELECT * FROM memories ORDER BY memory_id")]
         logs = self.conn.execute("SELECT count(*) FROM memory_log").fetchone()[0]
-        self.assertEqual(self.adapter.end_session(target), [])
+        self.assertEqual(self.adapter.end_session(7, target), [])
         self.assertEqual([dict(r) for r in self.conn.execute("SELECT * FROM memories ORDER BY memory_id")], snapshot)
         self.assertEqual(self.conn.execute("SELECT count(*) FROM memory_log").fetchone()[0], logs)
         self.assertEqual(self.adapter.get_all_memories(7, other), other_before)
@@ -310,16 +310,16 @@ class StorageIntegrationTests(unittest.TestCase):
 
     def test_adapter_closed_session_rejects_writes_and_missing_end_reports_error(self):
         sid = self.adapter.start_session(7)
-        self.adapter.end_session(sid)
+        self.adapter.end_session(7, sid)
         for operation in ("candidates", "message"):
             with self.subTest(operation=operation), self.assertRaises(MemoryStoreError) as raised:
                 if operation == "candidates":
                     self.write(1, [candidate()], session_id=sid)
                 else:
-                    self.adapter.append_message(sid, 1, "user", "closed")
+                    self.adapter.append_message(7, sid, 1, "user", "closed")
             self.assertEqual(raised.exception.code, "session_ended")
         with self.assertRaises(MemoryStoreError) as raised:
-            self.adapter.end_session(999999)
+            self.adapter.end_session(7, 999999)
         self.assertEqual(raised.exception.code, "session_not_found")
 
     def test_adapter_session_end_does_not_affect_another_user(self):
@@ -329,10 +329,10 @@ class StorageIntegrationTests(unittest.TestCase):
         self.write(1, [candidate("horror", layer="short"), candidate("drama")],
                    user_id=8, session_id=b)
         before = self.adapter.get_all_memories(8, b)
-        self.adapter.end_session(a)
+        self.adapter.end_session(7, a)
         self.assertEqual(self.adapter.get_all_memories(8, b), before)
         self.assertIsNone(self.conn.execute("SELECT ended_at FROM sessions WHERE session_id=?", (b,)).fetchone()[0])
-        self.assertEqual(len(self.adapter.end_session(b)), 1)
+        self.assertEqual(len(self.adapter.end_session(8, b)), 1)
         self.assertEqual([m["layer"] for m in self.adapter.get_all_memories(8, b)], ["long"])
 
     def test_adapter_start_leaves_provider_timeout_settlement_to_store(self):
@@ -346,6 +346,57 @@ class StorageIntegrationTests(unittest.TestCase):
         self.assertEqual(old["ended_at"], old["last_active_at"])
         self.assertEqual(self.adapter.get_all_memories(7, new_session), [])
         self.assertIsNone(self.conn.execute("SELECT ended_at FROM sessions WHERE session_id=?", (b,)).fetchone()[0])
+
+    def test_adapter_foreign_message_write_rejected_without_side_effects(self):
+        sid = self.adapter.start_session(8)
+        first = self.adapter.append_message(8, sid, 1, "user", "private original")
+        for ended in (False, True):
+            if ended:
+                self.adapter.end_session(8, sid)
+            before = list(self.conn.iterdump())
+            for turn, text in ((1, "private original"), (2, "intrusion")):
+                with self.subTest(ended=ended, turn=turn):
+                    with self.assertRaises(MemoryStoreError) as raised:
+                        self.adapter.append_message(7, sid, turn, "user", text)
+                    self.assertEqual(raised.exception.code, "session_not_found")
+                    self.assertEqual(list(self.conn.iterdump()), before)
+        self.assertEqual(self.adapter.get_messages(8, sid), [first["message"]])
+
+    def test_adapter_foreign_end_rejected_without_state_memory_or_log_changes(self):
+        sid = self.adapter.start_session(8)
+        self.write(1, [candidate("comedy", layer="short"), candidate("drama")],
+                   user_id=8, session_id=sid)
+        for ended in (False, True):
+            if ended:
+                changes = self.adapter.end_session(8, sid)
+                self.assertEqual([change["op"] for change in changes], ["expire"])
+            before = list(self.conn.iterdump())
+            with self.subTest(ended=ended):
+                with self.assertRaises(MemoryStoreError) as raised:
+                    self.adapter.end_session(7, sid)
+                self.assertEqual(raised.exception.code, "session_not_found")
+                self.assertEqual(list(self.conn.iterdump()), before)
+        self.assertEqual(self.adapter.end_session(8, sid), [])
+
+    def test_chat_turn_foreign_session_stops_at_real_transactional_ownership_check(self):
+        from strategy_recommendation.chat_turn import chat_turn
+        class ForbiddenDependencies:
+            def __getattr__(self, name):
+                raise AssertionError("unexpected dependency call: " + name)
+        dependency = ForbiddenDependencies()
+        sid = self.adapter.start_session(8)
+        for strategy in ("no", "all"):
+            before = list(self.conn.iterdump())
+            result = chat_turn(user_id=7, session_id=sid, turn_id=1, message="current request",
+                               strategy=strategy, storage=self.adapter, movies=dependency,
+                               extractor=dependency, recommender=dependency)
+            self.assertEqual(result["status"], "failed")
+            self.assertEqual(result["failed_steps"], [{"step": "user_message_save", "code": "session_not_found"}])
+            self.assertEqual(result["recommendation_status"], "not_started")
+            self.assertFalse(result["user_message_saved"])
+            self.assertFalse(result["assistant_message_saved"])
+            self.assertEqual(result["write_status"], {"user_message": "unknown", "candidates": "not_attempted", "assistant_message": "not_attempted"})
+            self.assertEqual(list(self.conn.iterdump()), before)
 
 if __name__ == "__main__":
     unittest.main()

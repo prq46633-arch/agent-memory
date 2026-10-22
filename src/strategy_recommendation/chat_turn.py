@@ -175,7 +175,7 @@ def chat_turn(
     }
     result["write_status"]["user_message"] = "unknown"
     try:
-        user_result = storage.append_message(session_id, turn_id, "user", message)
+        user_result = storage.append_message(user_id, session_id, turn_id, "user", message)
     except _STORAGE_ERRORS as error:
         return _failure(result, "user_message_save", _storage_code(error))
     if not _message_ack(user_result):
@@ -265,7 +265,7 @@ def chat_turn(
     result["write_status"]["assistant_message"] = "unknown"
     meta = {"strategy": selected_strategy.value, "recommendations": recommendations}
     try:
-        assistant_result = storage.append_message(session_id, turn_id, "assistant", reply, meta=meta)
+        assistant_result = storage.append_message(user_id, session_id, turn_id, "assistant", reply, meta=meta)
     except _STORAGE_ERRORS as error:
         return _failure(result, "assistant_message_save", _storage_code(error))
     if not _message_ack(assistant_result):

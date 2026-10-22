@@ -71,8 +71,8 @@ class SpyStore:
         if self.error is not None:
             raise self.error
         return self.mark_result
-    def append_message(self, session_id, turn_id, role, text, meta=None):
-        self.calls.append(("append_message", session_id, turn_id, role, text, meta))
+    def append_message(self, user_id, session_id, turn_id, role, text, meta=None):
+        self.calls.append(("append_message", user_id, session_id, turn_id, role, text, meta))
         if self.error is not None:
             raise self.error
         return self.append_result
@@ -88,8 +88,8 @@ class SpyStore:
             raise self.error
         return self.session_result
 
-    def end_session(self, session_id):
-        self.calls.append(("end_session", session_id))
+    def end_session(self, user_id, session_id):
+        self.calls.append(("end_session", user_id, session_id))
         if self.error is not None:
             raise self.error
         return self.end_result
@@ -341,9 +341,9 @@ class StorageAdapterTests(unittest.TestCase):
         for meta in (None, {"strategy": "selective", "extra": {"items": ["保留"]}}):
             with self.subTest(meta=meta):
                 before = deepcopy(meta)
-                self.adapter.append_message(3, 11, "assistant", "原始回复", meta)
+                self.adapter.append_message(7, 3, 11, "assistant", "原始回复", meta)
                 call = self.store.calls[-1]
-                self.assertEqual(call, ("append_message", 3, 11, "assistant", "原始回复", meta))
+                self.assertEqual(call, ("append_message", 7, 3, 11, "assistant", "原始回复", meta))
                 self.assertIs(call[-1], meta)
                 self.assertEqual(meta, before)
         self.assertEqual(len(self.store.calls), 2)
@@ -355,17 +355,17 @@ class StorageAdapterTests(unittest.TestCase):
                                                        "meta": {"tags": ["keep"]}},
                                             "duplicate": duplicate, "extension": "keep"}
                 before = deepcopy(self.store.append_result)
-                result = self.adapter.append_message(3, 1, "user", "same")
+                result = self.adapter.append_message(7, 3, 1, "user", "same")
                 self.assertIs(result, self.store.append_result)
                 self.assertIs(result["message"], self.store.append_result["message"])
                 self.assertEqual(result, before)
 
     def test_append_repeated_calls_are_both_forwarded(self):
-        self.adapter.append_message(3, 1, "user", "same")
+        self.adapter.append_message(7, 3, 1, "user", "same")
         self.store.append_result = {"message": {"text": "same"}, "duplicate": True}
-        result = self.adapter.append_message(3, 1, "user", "same")
+        result = self.adapter.append_message(7, 3, 1, "user", "same")
         self.assertTrue(result["duplicate"])
-        self.assertEqual(self.store.calls, [("append_message", 3, 1, "user", "same", None)] * 2)
+        self.assertEqual(self.store.calls, [("append_message", 7, 3, 1, "user", "same", None)] * 2)
 
     def test_append_conflict_and_other_errors_propagate_unchanged(self):
         conflict = FakeStoreError()
@@ -376,7 +376,7 @@ class StorageAdapterTests(unittest.TestCase):
                 meta = {"items": [1]}
                 before = deepcopy(meta)
                 with self.assertRaises(type(error)) as raised:
-                    self.adapter.append_message(3, 1, "user", "different", meta)
+                    self.adapter.append_message(7, 3, 1, "user", "different", meta)
                 self.assertIs(raised.exception, error)
                 self.assertIs(self.store.calls[-1][-1], meta)
                 self.assertEqual(meta, before)
@@ -435,21 +435,21 @@ class StorageAdapterTests(unittest.TestCase):
         self.store.end_result = [{"memory_id": 9, "op": "expire", "before": {"status": "active"},
                                   "after": {"status": "expired"}, "extension": {"tags": ["keep"]}}]
         before = deepcopy(self.store.end_result)
-        result = self.adapter.end_session(3)
+        result = self.adapter.end_session(7, 3)
         self.assertIs(result, self.store.end_result)
         self.assertIs(result[0], self.store.end_result[0])
         self.assertEqual(result, before)
-        self.assertEqual(self.store.calls, [("end_session", 3)])
+        self.assertEqual(self.store.calls, [("end_session", 7, 3)])
 
     def test_end_session_repeated_calls_are_not_deduplicated_by_adapter(self):
         self.store.end_result = [{"memory_id": 9, "op": "expire"}]
-        first = self.adapter.end_session(3)
+        first = self.adapter.end_session(7, 3)
         self.store.end_result = []
-        second = self.adapter.end_session(3)
+        second = self.adapter.end_session(7, 3)
         self.assertEqual(first, [{"memory_id": 9, "op": "expire"}])
         self.assertIs(second, self.store.end_result)
         self.assertEqual(second, [])
-        self.assertEqual(self.store.calls, [("end_session", 3), ("end_session", 3)])
+        self.assertEqual(self.store.calls, [("end_session", 7, 3), ("end_session", 7, 3)])
 
     def test_end_session_propagates_provider_and_sqlite_errors(self):
         missing = FakeStoreError()
@@ -458,7 +458,7 @@ class StorageAdapterTests(unittest.TestCase):
             with self.subTest(error=type(error).__name__):
                 self.store.error = error
                 with self.assertRaises(type(error)) as raised:
-                    self.adapter.end_session(999)
+                    self.adapter.end_session(7, 999)
                 self.assertIs(raised.exception, error)
 
     def test_start_session_does_not_end_or_query_other_sessions(self):
@@ -467,5 +467,15 @@ class StorageAdapterTests(unittest.TestCase):
         second = self.adapter.start_session(7)
         self.assertEqual((first, second), (123, 124))
         self.assertEqual(self.store.calls, [("start_session", 7), ("start_session", 7)])
+    def test_message_and_end_forward_distinct_explicit_user_ids(self):
+        for user_id in (7, 8):
+            with self.subTest(user_id=user_id):
+                result = self.adapter.append_message(user_id, 3, 1, "user", "same")
+                self.assertIs(result, self.store.append_result)
+                self.assertEqual(self.store.calls[-1], ("append_message", user_id, 3, 1, "user", "same", None))
+                result = self.adapter.end_session(user_id, 3)
+                self.assertIs(result, self.store.end_result)
+                self.assertEqual(self.store.calls[-1], ("end_session", user_id, 3))
+
 if __name__ == "__main__":
     unittest.main()

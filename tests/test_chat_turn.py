@@ -21,9 +21,9 @@ class FakeStore:
         self.payload = None
         self.messages = []
 
-    def append_message(self, session_id, turn_id, role, text, meta=None):
+    def append_message(self, user_id, session_id, turn_id, role, text, meta=None):
         self.calls.append("save_" + role)
-        self.messages.append((session_id, turn_id, role, text, meta))
+        self.messages.append((user_id, session_id, turn_id, role, text, meta))
         return {"duplicate": self.user_duplicate if role == "user" else self.assistant_duplicate,
                 "message": {"text": text, "meta": meta}}
 
@@ -165,10 +165,10 @@ class ChatTurnTests(unittest.TestCase):
 
     def test_assistant_message_meta_and_parameters(self):
         result = self.run_turn()
-        self.assertEqual(self.store.messages[0], (3, 1, "user", self.extractor.message, None))
+        self.assertEqual(self.store.messages[0], (7, 3, 1, "user", self.extractor.message, None))
         message = self.store.messages[1]
-        self.assertEqual(message[:4], (3, 1, "assistant", result["reply"]))
-        self.assertEqual(message[4], {"strategy": "no", "recommendations": result["recommendations"]})
+        self.assertEqual(message[:5], (7, 3, 1, "assistant", result["reply"]))
+        self.assertEqual(message[5], {"strategy": "no", "recommendations": result["recommendations"]})
 
     def test_empty_candidates_skip_generator_and_save_clear_reply(self):
         self.movies.candidates = []
@@ -307,13 +307,13 @@ class ChatTurnTests(unittest.TestCase):
         save_message = self.store.append_message
         attempts = []
 
-        def append_message(session_id, turn_id, role, text, meta=None):
+        def append_message(user_id, session_id, turn_id, role, text, meta=None):
             attempts.append(role)
             if role == "assistant":
                 self.calls.append("save_assistant")
                 self.assertEqual(meta["recommendations"], self.recommender.parsed["recommendations"])
                 raise error
-            return save_message(session_id, turn_id, role, text, meta)
+            return save_message(user_id, session_id, turn_id, role, text, meta)
 
         self.store.append_message = append_message
         result = self.run_turn()
@@ -325,7 +325,7 @@ class ChatTurnTests(unittest.TestCase):
         self.assertEqual(result["write_status"]["assistant_message"], "unknown")
         self.assertEqual(attempts, ["user", "assistant"])
         self.assertEqual(self.calls, ["save_user", "extract", "apply", "search", "generate", "save_assistant"])
-        self.assertEqual([message[2] for message in self.store.messages], ["user"])
+        self.assertEqual([message[3] for message in self.store.messages], ["user"])
         self.assertIs(self.store.payload, self.extractor.payload)
         # FakeStore.mark_used raises AssertionError on access; it is never caught.
         self.assertEqual(result["usage_feedback_status"], "skipped")
@@ -422,11 +422,11 @@ class ChatTurnTests(unittest.TestCase):
     def test_empty_candidates_assistant_failure_keeps_deterministic_reply(self):
         self.movies.candidates = []
         save = self.store.append_message
-        def append(session_id, turn_id, role, text, meta=None):
+        def append(user_id, session_id, turn_id, role, text, meta=None):
             if role == "assistant":
                 self.calls.append("save_assistant")
                 raise OperationalError("SECRET_API_KEY")
-            return save(session_id, turn_id, role, text, meta)
+            return save(user_id, session_id, turn_id, role, text, meta)
         self.store.append_message = append
         result = self.run_turn()
         self.assert_failure(result, "assistant_message_save", status="partial_success")
@@ -608,7 +608,7 @@ class ChatTurnTests(unittest.TestCase):
         self.assertEqual(data["memories"][0]["memory_id"], 9)
         self.assertEqual(data["memories"][0]["value"], "comedy")
         self.assertNotIn("PRIVATE_SOURCE_SENTINEL", self.recommender.user_prompt)
-        self.assertEqual(self.store.messages[-1][4], {"strategy": "all", "recommendations": result["recommendations"]})
+        self.assertEqual(self.store.messages[-1][5], {"strategy": "all", "recommendations": result["recommendations"]})
         self.assertEqual(result["usage_feedback_status"], "skipped")
 
     def test_all_allows_selected_reference_and_passes_same_original_list_to_both_functions(self):
@@ -678,11 +678,11 @@ class ChatTurnTests(unittest.TestCase):
         self.use_all_store()
         self.recommender.parsed["recommendations"][0]["used_memory_ids"] = [9]
         save = self.store.append_message
-        def append(session_id, turn_id, role, text, meta=None):
+        def append(user_id, session_id, turn_id, role, text, meta=None):
             if role == "assistant":
                 self.calls.append("save_assistant")
                 raise OperationalError("SECRET_API_KEY")
-            return save(session_id, turn_id, role, text, meta)
+            return save(user_id, session_id, turn_id, role, text, meta)
         self.store.append_message = append
         result = self.run_turn(strategy="all")
         self.assert_failure(result, "assistant_message_save", status="partial_success")
@@ -716,6 +716,25 @@ class ChatTurnTests(unittest.TestCase):
         self.assertEqual(result["strategy"], "no")
         self.assertEqual(json.loads(self.recommender.user_prompt)["memories"], [])
         self.assertEqual(self.calls, ["save_user", "extract", "apply", "search", "generate", "save_assistant"])
+
+    def test_user_ownership_rejection_stops_no_and_all_before_extraction(self):
+        for strategy in ("no", "all"):
+            with self.subTest(strategy=strategy):
+                self.setUp()
+                attempts = []
+                def reject(user_id, session_id, turn_id, role, text, meta=None):
+                    attempts.append((user_id, session_id, turn_id, role))
+                    self.calls.append("save_user")
+                    raise MemoryStoreError("session_not_found", "private ownership detail")
+                self.store.append_message = reject
+                result = self.run_turn(strategy=strategy, user_id=8)
+                self.assert_failure(result, "user_message_save", "session_not_found")
+                self.assertEqual(attempts, [(8, 3, 1, "user")])
+                self.assertEqual(self.calls, ["save_user"])
+                self.assertEqual(result["write_status"], {"user_message": "unknown", "candidates": "not_attempted", "assistant_message": "not_attempted"})
+                self.assertEqual(result["recommendation_status"], "not_started")
+                self.assertIsNone(result["memory_write_result"])
+                self.assertNotIn("private ownership detail", json.dumps(result))
 
 if __name__ == "__main__":
     unittest.main()

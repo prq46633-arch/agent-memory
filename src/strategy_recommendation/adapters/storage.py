@@ -38,7 +38,7 @@ class MessageMemoryStore(Protocol):
     """Message persistence capability supplied by the injected store."""
 
     def append_message(
-        self, session_id: int, turn_id: int, role: str, text: str,
+        self, user_id: int, session_id: int, turn_id: int, role: str, text: str,
         meta: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         ...
@@ -54,7 +54,7 @@ class SessionMemoryStore(Protocol):
     def start_session(self, user_id: int) -> int:
         ...
 
-    def end_session(self, session_id: int) -> list[dict[str, Any]]:
+    def end_session(self, user_id: int, session_id: int) -> list[dict[str, Any]]:
         ...
 
 class StorageAdapter:
@@ -119,17 +119,19 @@ class StorageAdapter:
         return cast(UsageMemoryStore, self._store).mark_used(user_id, memory_ids)
 
     def append_message(
-        self, session_id: int, turn_id: int, role: str, text: str,
+        self, user_id: int, session_id: int, turn_id: int, role: str, text: str,
         meta: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Forward message data; member 1 owns duplicate/conflict semantics.
 
-        No turn allocation, meta rewriting or save scheduling is performed.
+        Ownership checking and writes share member 1's transaction; no separate
+        session precheck is performed here. No turn allocation, meta rewriting
+        or save scheduling is performed.
         Message-key deduplication does not provide HTTP /chat request_id
         idempotency; that remains the future orchestrator's responsibility.
         """
         return cast(MessageMemoryStore, self._store).append_message(
-            session_id, turn_id, role, text, meta=meta,
+            user_id, session_id, turn_id, role, text, meta=meta,
         )
 
     def get_messages(
@@ -152,10 +154,10 @@ class StorageAdapter:
         """
         return cast(SessionMemoryStore, self._store).start_session(user_id)
 
-    def end_session(self, session_id: int) -> list[dict[str, Any]]:
+    def end_session(self, user_id: int, session_id: int) -> list[dict[str, Any]]:
         """Return the provider's changes unchanged, including [] on repetition.
 
         Member 1 owns expiration, decay, forgetting and missing-session errors.
         This adapter performs no extra lookup, update or duplicate detection.
         """
-        return cast(SessionMemoryStore, self._store).end_session(session_id)
+        return cast(SessionMemoryStore, self._store).end_session(user_id, session_id)
