@@ -10,6 +10,8 @@ from .adapters.movies import MovieQuery
 from .adapters.storage import StorageAdapter
 from .contracts import Strategy
 from .filtering import filter_movie_candidates
+from .dto import DTOConsistencyError, project_recommendation_cards
+from .snapshots import SnapshotConsistencyError, build_assistant_snapshot
 from .prompt import build_recommendation_prompt
 from .strategies import select_all_memories, select_no_memories, select_selective_memories
 from .validation import (
@@ -108,7 +110,8 @@ def _failure(result: ChatTurnResult, step: str, code: str) -> ChatTurnResult:
         result["status"] = "partial_success"
     else:
         result["status"] = "failed"
-        if step in ("prompt_build", "recommendation_generate", "recommendation_validate", "reply_build"):
+        if step in ("prompt_build", "recommendation_generate", "recommendation_validate", "reply_build",
+                    "recommendation_project", "snapshot_build"):
             result["recommendation_status"] = "failed"
     result["failed_steps"] = [{"step": step, "code": code}]
     return result
@@ -289,12 +292,19 @@ def chat_turn(
     else:
         recommendations = []
         reply = "当前候选中没有符合本轮明确条件的电影。"
+    try:
+        cards = project_recommendation_cards(recommendations, candidates)
+    except DTOConsistencyError:
+        return _failure(result, "recommendation_project", "invalid_recommendation_cards")
+    try:
+        meta = build_assistant_snapshot(selected_strategy, cards)
+    except SnapshotConsistencyError:
+        return _failure(result, "snapshot_build", "invalid_snapshot")
     result["recommendations"] = recommendations
     result["reply"] = reply
     result["recommendation_status"] = "generated"
 
     result["write_status"]["assistant_message"] = "unknown"
-    meta = {"strategy": selected_strategy.value, "recommendations": recommendations}
     try:
         assistant_result = storage.append_message(user_id, session_id, turn_id, "assistant", reply, meta=meta)
     except _STORAGE_ERRORS as error:

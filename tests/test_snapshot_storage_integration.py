@@ -1,7 +1,7 @@
 """Real SQLite snapshot round trips; all databases live in temporary directories.
 
-Reference authorization here is a fixed validator input, not a test of memory
-retrieval or usage feedback. No chat_turn, movie service or model is needed.
+Manual round trips use fixed validator authorization. Additional tests exercise
+real chat_turn with offline movie/extraction/generation dependencies.
 """
 
 from contextlib import ExitStack
@@ -159,6 +159,51 @@ class SnapshotStorageIntegrationTests(unittest.TestCase):
              patch("strategy_recommendation.chat_turn.chat_turn", side_effect=AssertionError("LLM orchestration")):
             self.save_pair(self.meta)
             self.assertEqual(self.read_history()[1]["recommendations"], self.cards)
+
+    def test_real_chat_turn_v1_snapshot_survives_reopen_without_services(self):
+        from strategy_recommendation.adapters.storage import StorageAdapter
+        from strategy_recommendation.chat_turn import chat_turn
+        class Extractor:
+            calls = 0
+            def extract(inner, *, message):
+                inner.calls += 1
+                return {"status": "empty", "source_text": message, "candidates": [], "current_request": {}}
+        class Movies:
+            calls = 0
+            def search_movies(inner, genres=None, exclude_genres=None, year_from=None, year_to=None, limit=10, seed=None):
+                inner.calls += 1
+                return deepcopy(self.movies)
+        class Generator:
+            calls = 0
+            def generate(inner, *, system_prompt, user_prompt):
+                inner.calls += 1
+                return {"recommendations": [dict(r, used_memory_ids=[]) for r in self.recommendations]}
+        ex, movies, generator = Extractor(), Movies(), Generator()
+        result = chat_turn(user_id=self.user_id, session_id=self.sid, turn_id=1, message="推荐电影",
+                           strategy="no", storage=StorageAdapter(self.store), movies=movies,
+                           extractor=ex, recommender=generator)
+        self.assertEqual(result["status"], "success")
+        expected = project_recommendation_cards(result["recommendations"], self.movies)
+        for rec in result["recommendations"]:
+            self.assertEqual(set(rec), {"movie_id", "reason", "used_memory_ids"})
+        saved = self.store.get_messages(self.user_id, self.sid)[1]
+        self.assertEqual(saved["meta"], build_assistant_snapshot("no", expected))
+        old = self.conn; old.close()
+        with self.assertRaises(sqlite3.ProgrammingError): old.execute("SELECT 1")
+        self.conn = open_db(str(self.path)); self.addCleanup(self.conn.close)
+        self.store = MemoryStore(self.conn)
+        with patch.object(ex, "extract", side_effect=AssertionError("extract again")), \
+             patch.object(movies, "search_movies", side_effect=AssertionError("search again")), \
+             patch.object(generator, "generate", side_effect=AssertionError("generate again")):
+            restored = self.read_history()[1]
+        self.assertEqual(restored["snapshot_status"], "complete")
+        self.assertEqual(restored["strategy"], result["strategy"])
+        self.assertEqual(restored["text"], result["reply"])
+        self.assertEqual(restored["recommendations"], expected)
+        self.assertEqual([c["movie_id"] for c in restored["recommendations"]], [84, 42])
+        self.assertEqual((ex.calls, movies.calls, generator.calls), (1, 1, 1))
+        self.assertNotIn("usage_feedback_status", saved["meta"])
+        self.assertNotIn("write_status", saved["meta"])
 
     def test_controlled_exception_closes_connection_and_cleans_temp_directory(self):
         root, conn = None, None
