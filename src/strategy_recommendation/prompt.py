@@ -8,6 +8,15 @@ from .adapters.movies import Movie
 from .contracts import CurrentRequest, Memory, RelevantMemory, Strategy
 
 
+# Recommendation context only; the original storage records remain untouched.
+# Keep every selected record (including duplicates), never metadata by default.
+_MEMORY_PROMPT_FIELDS = (
+    "memory_id", "about", "layer", "type", "value", "movie_title", "movie_id",
+    "movie_year", "seen", "sentiment", "confidence",
+)
+_SELECTIVE_PROMPT_FIELDS = ("score", "match_reason")
+
+
 class RecommendationPrompt(TypedDict):
     system_prompt: str
     user_prompt: str
@@ -21,13 +30,17 @@ def build_recommendation_prompt(
     candidates: list[Movie],
     max_recommendations: int = 5,
 ) -> RecommendationPrompt:
-    """Serialize supplied data without retrieval, filtering, reranking or truncation.
+    """Project memory fields without filtering records, reranking or truncation.
 
     An absent extraction field may be represented locally as None; it is sent
     as null, not inferred from history. This does not change member 1/3 APIs.
     All context overflow must be handled explicitly by the future caller, never
-    by silently truncating here. Inputs must be JSON serializable, including
-    opaque score/extension fields; serialization failures are not suppressed.
+    by silently truncating here. Only whitelisted memory fields are sent;
+    Selective additionally retains supplied score/match_reason. Unknown memory
+    extensions, ownership/source metadata and timestamps are not serialized.
+    Every selected record and its order are preserved, including duplicates.
+    Retained values and other input surfaces must be JSON serializable; failures
+    are not suppressed. Original memories remain available to the validator.
     No end-to-end provenance guarantee is made for supplied current-turn data.
     """
     if not isinstance(strategy, (str, Strategy)):
@@ -72,11 +85,18 @@ A top-level "recommendations" array, with each object containing "movie_id"
 (an array of provided memory IDs actually used). Do not generate other
 database identifiers or director, cast, poster or other missing movie metadata.
 """
+    memory_fields = _MEMORY_PROMPT_FIELDS
+    if selected_strategy == Strategy.SELECTIVE:
+        memory_fields += _SELECTIVE_PROMPT_FIELDS
+    prompt_memories = [
+        {field: memory[field] for field in memory_fields if field in memory}
+        for memory in memories
+    ]
     payload = {
         "strategy": selected_strategy.value,
         "message": message,
         "current_request": dict(current_request) if current_request is not None else None,
-        "memories": memories,
+        "memories": prompt_memories,
         "candidates": candidates,
         "max_recommendations": max_recommendations,
     }

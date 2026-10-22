@@ -17,6 +17,14 @@ def memory(memory_id):
             "updated_at": "2026-10-16T08:00:00Z", "last_used_at": None, "extension": {"tags": ["keep"]}}
 
 
+def prompt_memory(record, *, selective=False):
+    fields = ("memory_id", "about", "layer", "type", "value", "movie_title",
+              "movie_id", "movie_year", "seen", "sentiment", "confidence")
+    if selective:
+        fields += ("score", "match_reason")
+    return {field: record[field] for field in fields if field in record}
+
+
 class PromptTests(unittest.TestCase):
     def setUp(self):
         self.request = {"genres": ["comedy"], "constraints": {"year_from": None}}
@@ -41,18 +49,18 @@ class PromptTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "empty memories"):
             self.build(memories=[memory(9)])
 
-    def test_all_preserves_all_memories_order_duplicates_and_extensions(self):
+    def test_all_preserves_all_memories_order_duplicates_and_allowed_fields(self):
         memories = [memory(i) for i in range(15, 0, -1)]
         memories.append(memories[0])
         data = json.loads(self.build("all", memories)["user_prompt"])
-        self.assertEqual(data["memories"], memories)
+        self.assertEqual(data["memories"], [prompt_memory(m) for m in memories])
         self.assertEqual(len(data["memories"]), 16)
 
     def test_selective_preserves_only_supplied_memories_and_scores(self):
         memories = [dict(memory(9), score=0.1, match_reason="fixture first"),
                     dict(memory(3), score=0.9, match_reason="fixture second")]
         data = json.loads(self.build("selective", memories)["user_prompt"])
-        self.assertEqual(data["memories"], memories)
+        self.assertEqual(data["memories"], [prompt_memory(m, selective=True) for m in memories])
         self.assertEqual([m["memory_id"] for m in data["memories"]], [9, 3])
 
     def test_candidates_and_limit_are_in_structured_payload(self):
@@ -130,7 +138,7 @@ class PromptTests(unittest.TestCase):
         memories.append(memories[2])
         before = deepcopy(memories)
         result = json.loads(self.build("all", memories)["user_prompt"])
-        self.assertEqual(result["memories"], before)
+        self.assertEqual(result["memories"], [prompt_memory(m) for m in before])
         self.assertEqual(len(result["memories"]), 17)
         self.assertEqual(memories, before)
 
@@ -139,7 +147,7 @@ class PromptTests(unittest.TestCase):
         other_memory = memory(999)
         prompt = self.build("selective", supplied)
         result = json.loads(prompt["user_prompt"])
-        self.assertEqual(result["memories"], supplied)
+        self.assertEqual(result["memories"], [prompt_memory(m, selective=True) for m in supplied])
         self.assertNotIn(other_memory["memory_id"], [m["memory_id"] for m in result["memories"]])
         self.assertEqual(result["memories"][0]["score"], 0.2)
         self.assertEqual(result["memories"][0]["match_reason"], "相关原因🌟")
@@ -186,17 +194,18 @@ class PromptTests(unittest.TestCase):
                 self.assertIn("at most max_recommendations", prompt["system_prompt"])
                 self.assertIn("fewer or zero is acceptable", prompt["system_prompt"])
 
-    def test_unicode_and_nested_extensions_round_trip(self):
-        memories = [dict(memory(8), extension={"中文": ["🍿", {"备注": "保留"}]})]
+    def test_unicode_allowed_fields_and_candidate_extensions_round_trip(self):
+        memories = [dict(memory(8), value="喜剧🍿", extension={"中文": ["🍿", {"备注": "保留"}]})]
         candidates = [dict(self.candidates[0], extension={"简介": "不虚构资料🎬"})]
         prompt = build_recommendation_prompt("all", "中文🌟", self.request, memories, candidates)
         data = json.loads(prompt["user_prompt"])
-        self.assertEqual(data["memories"], memories)
+        self.assertEqual(data["memories"], [prompt_memory(m) for m in memories])
+        self.assertEqual(data["memories"][0]["value"], "喜剧🍿")
         self.assertEqual(data["candidates"], candidates)
         self.assertEqual(data["message"], "中文🌟")
         self.assertIn("中文", prompt["user_prompt"])
 
-    def test_unserializable_inputs_raise_without_silent_field_loss(self):
+    def test_unserializable_retained_inputs_raise(self):
         for surface in ("request", "memories", "candidates"):
             request = {"styles": ["light"]}
             memories = [memory(1)]
@@ -204,7 +213,7 @@ class PromptTests(unittest.TestCase):
             if surface == "request":
                 request["extension"] = object()
             elif surface == "memories":
-                memories[0]["extension"] = object()
+                memories[0]["value"] = object()
             else:
                 candidates[0]["extension"] = object()
             with self.subTest(surface=surface), self.assertRaises(TypeError):
@@ -218,6 +227,72 @@ class PromptTests(unittest.TestCase):
         circular["self"] = circular
         with self.assertRaises(ValueError):
             build_recommendation_prompt("no", "电影", circular, [], self.candidates)
+
+    def test_private_memory_metadata_and_timestamps_are_not_sent(self):
+        excluded = ("user_id", "session_id", "source_text", "created_at", "updated_at", "last_used_at", "status")
+        for strategy in ("all", "selective"):
+            record = memory(17)
+            for field in excluded:
+                record[field] = "PRIVATE_METADATA_SENTINEL_" + field
+            before = deepcopy(record)
+            prompt = self.build(strategy, [record])
+            projected = json.loads(prompt["user_prompt"])["memories"][0]
+            for field in excluded:
+                with self.subTest(strategy=strategy, field=field):
+                    self.assertNotIn(field, projected)
+                    self.assertNotIn(record[field], prompt["user_prompt"] + prompt["system_prompt"])
+            self.assertEqual(record, before)
+
+    def test_unknown_memory_extensions_do_not_leak_even_when_unserializable(self):
+        for strategy in ("all", "selective"):
+            opaque = object()
+            circular = {}
+            circular["self"] = circular
+            record = dict(memory(7), extension={"private": "UNKNOWN_EXTENSION_SENTINEL"},
+                          future_secret="FUTURE_FIELD_SENTINEL", opaque=opaque, circular=circular)
+            prompt = self.build(strategy, [record])
+            self.assertEqual(json.loads(prompt["user_prompt"])["memories"], [prompt_memory(record)])
+            for marker in ("UNKNOWN_EXTENSION_SENTINEL", "FUTURE_FIELD_SENTINEL"):
+                self.assertNotIn(marker, prompt["user_prompt"] + prompt["system_prompt"])
+            self.assertIs(record["opaque"], opaque)
+            self.assertIs(record["circular"]["self"], circular)
+
+    def test_selective_metadata_is_whitelisted_only_for_selective(self):
+        record = dict(memory(9), score=0.25, match_reason="本轮相关🌟", rank=1, debug="PRIVATE_DEBUG")
+        before = deepcopy(record)
+        selected = json.loads(self.build("selective", [record])["user_prompt"])["memories"][0]
+        self.assertEqual(selected, prompt_memory(record, selective=True))
+        self.assertEqual(selected["score"], 0.25)
+        self.assertEqual(selected["match_reason"], "本轮相关🌟")
+        all_record = json.loads(self.build("all", [record])["user_prompt"])["memories"][0]
+        self.assertEqual(all_record, prompt_memory(record))
+        self.assertNotIn("score", all_record)
+        self.assertNotIn("match_reason", all_record)
+        self.assertNotIn("PRIVATE_DEBUG", json.dumps(selected))
+        self.assertEqual(record, before)
+
+    def test_movie_preference_fields_and_nulls_are_preserved(self):
+        records = [dict(memory(9), type="movie", layer="event", movie_id=42,
+                        movie_title="合成电影", movie_year=2000, seen="yes", sentiment="like"), memory(10)]
+        projected = json.loads(self.build("all", records)["user_prompt"])["memories"]
+        self.assertEqual(projected, [prompt_memory(m) for m in records])
+        self.assertEqual(projected[0]["movie_id"], 42)
+        self.assertEqual(projected[0]["seen"], "yes")
+        self.assertIsNone(projected[1]["movie_id"])
+        self.assertIsNone(projected[1]["movie_title"])
+        self.assertIsNone(projected[1]["movie_year"])
+
+    def test_original_memories_still_authorize_same_references_for_validation(self):
+        from strategy_recommendation.validation import validate_recommendations
+        records = [dict(memory(9), score=0.1, match_reason="相关")]
+        before = deepcopy(records)
+        parsed = {"recommendations": [{"movie_id": 42, "reason": "符合喜剧需求", "used_memory_ids": [9]}]}
+        for strategy in ("all", "selective"):
+            prompt = self.build(strategy, records)
+            self.assertEqual(json.loads(prompt["user_prompt"])["memories"][0]["memory_id"], 9)
+            self.assertEqual(validate_recommendations(parsed, strategy=strategy,
+                candidates=self.candidates, memories=records), parsed["recommendations"])
+        self.assertEqual(records, before)
 
 if __name__ == "__main__":
     unittest.main()
