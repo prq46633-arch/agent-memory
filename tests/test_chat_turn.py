@@ -1,4 +1,4 @@
-"""No/All internal turn tests using recording Fakes, without database or LLM."""
+"""Three-strategy internal turn tests using recording Fakes, without database or LLM."""
 
 from copy import deepcopy
 import json
@@ -58,6 +58,16 @@ class FakeAllStore(FakeStore):
         self.calls.append("mark_used")
         self.usage_args = (user_id, memory_ids)
         return None
+
+
+class FakeSelectiveStore(FakeAllStore):
+    get_all_memories = FakeStore._forbidden
+
+    def get_relevant_memories(self, user_id, session_id, current_request=None, k=None):
+        self.calls.append("get_relevant")
+        self.retrieval_args = (user_id, session_id, current_request, k)
+        # This ordering and score are fixtures, never a retrieval algorithm.
+        return self.memories
 
 
 class FakeMovieQuery:
@@ -210,8 +220,8 @@ class ChatTurnTests(unittest.TestCase):
                 self.run_turn(candidate_seed=seed)
         self.assertEqual(self.calls, [])
 
-    def test_selective_and_invalid_strategies_rejected_before_writes(self):
-        for strategy in ("selective", Strategy.SELECTIVE, "NO", None, [], True):
+    def test_invalid_strategies_rejected_before_writes(self):
+        for strategy in ("SELECTIVE", "invalid", "NO", None, [], True):
             with self.subTest(strategy=strategy):
                 with self.assertRaises(ChatTurnError) as raised:
                     self.run_turn(strategy=strategy)
@@ -973,6 +983,211 @@ class ChatTurnTests(unittest.TestCase):
         # Returning a later success must not rewrite the earlier failure result.
         self.assertEqual(first["status"], "partial_success")
         self.assertEqual(first["write_status"]["memory_usage"], "unknown")
+
+    def use_selective_store(self, ids=(9, 11)):
+        records = self.use_all_store(ids=ids)
+        for index, record in enumerate(records):
+            record["score"] = 0.1 if index % 2 == 0 else 0.9
+            record["match_reason"] = "预设相关结果 " + str(record["memory_id"])
+        self.store = FakeSelectiveStore(self.calls, records)
+        self.storage = StorageAdapter(self.store)
+        return records
+
+    def test_selective_default_k_parameters_order_and_same_selected_list(self):
+        from strategy_recommendation.prompt import build_recommendation_prompt
+        from strategy_recommendation.validation import validate_recommendations
+        records = self.use_selective_store()
+        before = deepcopy((records, self.extractor.payload))
+        self.recommender.parsed["recommendations"][0]["used_memory_ids"] = [11]
+        with patch("strategy_recommendation.chat_turn.build_recommendation_prompt", wraps=build_recommendation_prompt) as build:
+            with patch("strategy_recommendation.chat_turn.validate_recommendations", wraps=validate_recommendations) as validate:
+                result = self.run_turn(strategy=Strategy.SELECTIVE)
+        self.assertEqual(result["status"], "success")
+        self.assertEqual(result["strategy"], "selective")
+        self.assertEqual(self.store.retrieval_args, (7, 3, self.extractor.payload["current_request"], 10))
+        self.assertIs(build.call_args.args[3], records)
+        self.assertIs(validate.call_args.kwargs["memories"], records)
+        data = json.loads(self.recommender.user_prompt)
+        self.assertEqual([m["memory_id"] for m in data["memories"]], [9, 11])
+        self.assertEqual([m["score"] for m in data["memories"]], [0.1, 0.9])
+        self.assertEqual([m["match_reason"] for m in data["memories"]], [m["match_reason"] for m in records])
+        self.assertEqual(data["current_request"], self.extractor.payload["current_request"])
+        self.assertEqual((records, self.extractor.payload), before)
+        self.assertEqual(self.store.usage_args, (7, [11]))
+        self.assertEqual(result["usage_feedback_status"], "confirmed")
+        self.assertEqual(self.store.messages[-1][5]["strategy"], "selective")
+        self.assertEqual(self.calls, ["save_user", "extract", "apply", "get_relevant", "search", "generate", "save_assistant", "mark_used"])
+
+    def test_selective_custom_k_preserves_all_supplied_records_and_duplicates(self):
+        records = self.use_selective_store(ids=tuple(range(16, 0, -1)))
+        records.append(records[0])
+        self.run_turn(strategy="selective", k=20)
+        self.assertEqual(self.store.retrieval_args[-1], 20)
+        selected = json.loads(self.recommender.user_prompt)["memories"]
+        self.assertEqual(len(selected), 17)
+        self.assertEqual([m["memory_id"] for m in selected], [m["memory_id"] for m in records])
+        self.assertEqual([m["sentiment"] for m in selected], [m["sentiment"] for m in records])
+        self.assertIs(records[0], records[-1])
+        self.assertNotIn("mark_used", self.calls)
+
+    def test_invalid_k_rejected_before_any_dependency_call(self):
+        for strategy in ("no", "all", "selective"):
+            for value in (0, -1, True, False, None, "10", 1.5, [], {}):
+                with self.subTest(strategy=strategy, k=value):
+                    with self.assertRaises(ChatTurnError) as raised:
+                        self.run_turn(strategy=strategy, k=value)
+                    self.assertEqual(raised.exception.code, "invalid_k")
+                    self.assertEqual(self.calls, [])
+
+    def test_selective_k_has_no_extra_upper_bound_and_accepts_one(self):
+        for k in (1, 1000):
+            self.setUp()
+            self.use_selective_store(ids=(9,))
+            self.assertEqual(self.run_turn(strategy="selective", k=k)["status"], "success")
+            self.assertEqual(self.store.retrieval_args[-1], k)
+
+    def test_selective_oversized_result_raises_strategy_contract_error(self):
+        records = self.use_selective_store(ids=(9, 11))
+        with self.assertRaisesRegex(ValueError, "contract violation: returned 2 memories for k=1"):
+            self.run_turn(strategy="selective", k=1)
+        self.assertEqual(len(records), 2)
+        self.assertEqual(self.calls, ["save_user", "extract", "apply", "get_relevant"])
+
+    def test_selective_rejects_reference_outside_actual_selection(self):
+        self.use_selective_store(ids=(9,))
+        self.recommender.parsed["recommendations"][0]["used_memory_ids"] = [7]
+        result = self.run_turn(strategy="selective")
+        self.assert_failure(result, "recommendation_validate", "memory_not_provided")
+        self.assertEqual(result["recommendation_status"], "failed")
+        self.assertEqual(self.calls, ["save_user", "extract", "apply", "get_relevant", "search", "generate"])
+
+    def test_selective_skips_usage_when_empty_or_without_references(self):
+        for case in ("empty_memories", "no_references", "empty_candidates", "empty_recommendations"):
+            with self.subTest(case=case):
+                self.setUp()
+                self.use_selective_store(ids=() if case == "empty_memories" else (9,))
+                if case == "empty_candidates": self.movies.candidates = []
+                if case == "empty_recommendations": self.recommender.parsed = {"recommendations": []}
+                result = self.run_turn(strategy="selective")
+                self.assertEqual(result["status"], "success")
+                self.assertEqual(result["usage_feedback_status"], "skipped")
+                self.assertEqual(result["write_status"]["memory_usage"], "not_attempted")
+                self.assertNotIn("mark_used", self.calls)
+
+    def test_selective_actual_usage_is_deduplicated_and_user_specific(self):
+        records = self.use_selective_store(ids=(9, 11, 15))
+        for record in records: record["user_id"] = 8
+        self.extractor.payload["current_request"] = {}
+        self.recommender.parsed = {"recommendations": [
+            {"movie_id": 42, "reason": "依据一", "used_memory_ids": [11, 9]},
+            {"movie_id": 43, "reason": "依据二", "used_memory_ids": [9]},
+        ]}
+        result = self.run_turn(strategy="selective", user_id=8)
+        self.assertEqual(self.store.usage_args, (8, [11, 9]))
+        self.assertEqual(self.store.retrieval_args[:2], (8, 3))
+        self.assertEqual(result["usage_feedback_status"], "confirmed")
+        self.assertEqual(result["write_status"]["memory_usage"], "confirmed")
+        self.assertEqual(self.calls[-2:], ["save_assistant", "mark_used"])
+
+    def test_selective_feedback_failure_and_invalid_return_preserve_saved_reply(self):
+        for case in ("business", "sqlite", "invalid_return"):
+            with self.subTest(case=case):
+                self.setUp()
+                self.use_selective_store(ids=(9,))
+                self.recommender.parsed["recommendations"][0]["used_memory_ids"] = [9]
+                if case == "invalid_return":
+                    def mark(user_id, ids):
+                        self.calls.append("mark_used")
+                        return False
+                    self.store.mark_used = mark
+                    code = "invalid_usage_feedback_result"
+                else:
+                    error = MemoryStoreError("memory_not_found", "SECRET_API_KEY") if case == "business" else OperationalError("SECRET_API_KEY")
+                    self.install_failure(self.store, "mark_used", "mark_used", error)
+                    code = "memory_not_found" if case == "business" else "dependency_error"
+                result = self.run_turn(strategy="selective")
+                self.assert_feedback_unknown(result, code)
+                self.assertEqual(result["strategy"], "selective")
+
+    def test_selective_retrieval_known_failures_preserve_confirmed_writes(self):
+        for error, code in ((MemoryStoreError("session_not_found", "SECRET_API_KEY"), "session_not_found"),
+                            (OperationalError("SECRET_API_KEY"), "dependency_error")):
+            with self.subTest(error=type(error).__name__):
+                self.setUp()
+                self.use_selective_store()
+                self.install_failure(self.store, "get_relevant_memories", "get_relevant", error)
+                result = self.run_turn(strategy="selective")
+                self.assert_failure(result, "memory_selection", code)
+                self.assertEqual(result["recommendation_status"], "not_started")
+                self.assertEqual(result["write_status"], {"user_message": "confirmed", "candidates": "confirmed", "assistant_message": "not_attempted", "memory_usage": "not_attempted"})
+                self.assertIs(result["memory_write_result"], self.store.write_result)
+                self.assertEqual(self.calls, ["save_user", "extract", "apply", "get_relevant"])
+
+    def test_selective_assistant_save_failure_skips_usage(self):
+        self.use_selective_store(ids=(9,))
+        self.recommender.parsed["recommendations"][0]["used_memory_ids"] = [9]
+        save = self.store.append_message
+        def append(user_id, session_id, turn_id, role, text, meta=None):
+            if role == "assistant":
+                self.calls.append("save_assistant")
+                raise OperationalError("SECRET_API_KEY")
+            return save(user_id, session_id, turn_id, role, text, meta)
+        self.store.append_message = append
+        result = self.run_turn(strategy="selective")
+        self.assert_failure(result, "assistant_message_save", status="partial_success")
+        self.assertEqual(result["recommendation_status"], "generated")
+        self.assertEqual(result["recommendations"][0]["used_memory_ids"], [9])
+        self.assertEqual(result["write_status"]["assistant_message"], "unknown")
+        self.assertEqual(self.calls.count("save_assistant"), 1)
+        self.assertNotIn("mark_used", self.calls)
+
+    def test_selective_four_switch_directions_have_fresh_selection_and_feedback(self):
+        for previous, following in (("no", "selective"), ("all", "selective"), ("selective", "no"), ("selective", "all")):
+            with self.subTest(previous=previous, following=following):
+                self.setUp()
+                all_records = self.use_all_store(ids=(9, 11))
+                selected_records = [dict(all_records[1], score=0.2, match_reason="预设选择")]
+                def relevant(user_id, session_id, current_request=None, k=None):
+                    self.calls.append("get_relevant")
+                    return selected_records
+                self.store.get_relevant_memories = relevant
+                for turn, strategy in enumerate((previous, following), 1):
+                    self.calls.clear()
+                    refs = [] if strategy == "no" else [9 if strategy == "all" else 11]
+                    self.recommender.parsed["recommendations"][0]["used_memory_ids"] = refs
+                    result = self.run_turn(strategy=strategy, turn_id=turn)
+                    self.assertEqual(result["status"], "success")
+                    self.assertEqual(result["strategy"], strategy)
+                    data = json.loads(self.recommender.user_prompt)
+                    expected_ids = [] if strategy == "no" else ([9, 11] if strategy == "all" else [11])
+                    self.assertEqual([m["memory_id"] for m in data["memories"]], expected_ids)
+                    self.assertEqual(result["recommendations"][0]["used_memory_ids"], refs)
+                    if strategy == "no":
+                        self.assertNotIn("get_all", self.calls)
+                        self.assertNotIn("get_relevant", self.calls)
+                        self.assertNotIn("mark_used", self.calls)
+                        self.assertEqual(result["usage_feedback_status"], "skipped")
+                        self.assertEqual(result["write_status"]["memory_usage"], "not_attempted")
+                    else:
+                        self.assertEqual(self.calls.count("get_all"), int(strategy == "all"))
+                        self.assertEqual(self.calls.count("get_relevant"), int(strategy == "selective"))
+                        self.assertEqual(self.store.usage_args, (7, refs))
+                        self.assertEqual(result["usage_feedback_status"], "confirmed")
+                        self.assertEqual(self.calls.count("mark_used"), 1)
+
+    def test_selective_programming_errors_do_not_become_dependency_failures(self):
+        for method, label in (("get_relevant_memories", "get_relevant"), ("mark_used", "mark_used")):
+            for error_type in (TypeError, NotImplementedError, RecursionError, ProgrammingError, AssertionError):
+                with self.subTest(method=method, error=error_type.__name__):
+                    self.setUp()
+                    self.use_selective_store(ids=(9,))
+                    self.recommender.parsed["recommendations"][0]["used_memory_ids"] = [9]
+                    error = error_type("implementation bug")
+                    self.install_failure(self.store, method, label, error)
+                    with self.assertRaises(error_type) as raised:
+                        self.run_turn(strategy="selective")
+                    self.assertIs(raised.exception, error)
+                    self.assertEqual(self.calls.count(label), 1)
 
 if __name__ == "__main__":
     unittest.main()

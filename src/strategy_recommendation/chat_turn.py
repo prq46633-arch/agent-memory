@@ -1,4 +1,4 @@
-"""Internal No/All Memory turn orchestration with explicit failure/write states."""
+"""Internal three-strategy memory turn orchestration with explicit failure/write states."""
 
 from collections.abc import Mapping
 from sqlite3 import IntegrityError, OperationalError
@@ -11,7 +11,7 @@ from .adapters.storage import StorageAdapter
 from .contracts import Strategy
 from .filtering import filter_movie_candidates
 from .prompt import build_recommendation_prompt
-from .strategies import select_all_memories, select_no_memories
+from .strategies import select_all_memories, select_no_memories, select_selective_memories
 from .validation import (
     RecommendationValidationError, ValidatedRecommendation, validate_recommendations,
 )
@@ -140,11 +140,14 @@ def chat_turn(
     candidate_limit: int = 10,
     candidate_seed: int | None = None,
     max_recommendations: int = 5,
+    k: int = 10,
 ) -> ChatTurnResult:
-    """Run an authorized No/All turn without retries or historical messages.
+    """Run an authorized memory-strategy turn without retries or historical messages.
 
     No never retrieves memories. All uses the provider's entire selected list.
-    All reports validated references only after assistant persistence is confirmed.
+    Selective uses member 1's selected list, with a strict total k including
+    negative preferences. All/Selective report validated references only after
+    assistant persistence is confirmed.
     No always skips usage feedback. Known feedback failures preserve the saved
     reply and return partial_success with feedback state unknown.
 
@@ -162,9 +165,11 @@ def chat_turn(
         _positive_integer(value, name)
     if not isinstance(message, str) or not message.strip():
         raise ChatTurnError("invalid_message")
-    if not isinstance(strategy, (str, Strategy)) or strategy not in (Strategy.NO, Strategy.ALL):
+    if not isinstance(strategy, (str, Strategy)) or strategy not in (Strategy.NO, Strategy.ALL, Strategy.SELECTIVE):
         raise ChatTurnError("unsupported_strategy")
     selected_strategy = Strategy(strategy)
+    if isinstance(k, bool) or not isinstance(k, int) or k <= 0:
+        raise ChatTurnError("invalid_k")
     if candidate_seed is not None and type(candidate_seed) is not int:
         raise ChatTurnError("invalid_candidate_seed")
 
@@ -217,11 +222,20 @@ def chat_turn(
     if selected_strategy == Strategy.NO:
         # No retains its separate branch with no storage reads.
         memories = select_no_memories(selected_strategy, message, request)
-    else:
+    elif selected_strategy == Strategy.ALL:
         try:
             memories = select_all_memories(selected_strategy, user_id, session_id, storage)
         except _STORAGE_ERRORS as error:
             return _failure(result, "memory_selection", _storage_code(error))
+    else:
+        try:
+            memories = select_selective_memories(
+                selected_strategy, user_id, session_id, request, storage, k=k,
+            )
+        except _STORAGE_ERRORS as error:
+            return _failure(result, "memory_selection", _storage_code(error))
+        # The existing strategy's k-contract ValueError propagates explicitly;
+        # never truncate or reinterpret a provider's oversized result.
     try:
         raw_candidates = movies.search_movies(limit=candidate_limit, seed=candidate_seed)
     except DependencyFailure:
@@ -279,7 +293,7 @@ def chat_turn(
     result["write_status"]["assistant_message"] = "confirmed"
     result["assistant_message_saved"] = True
     result["recommendation_status"] = "saved"
-    if selected_strategy == Strategy.ALL:
+    if selected_strategy in (Strategy.ALL, Strategy.SELECTIVE):
         used_ids = list(dict.fromkeys(
             memory_id for recommendation in recommendations
             for memory_id in recommendation["used_memory_ids"]
