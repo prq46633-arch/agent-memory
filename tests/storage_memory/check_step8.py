@@ -91,7 +91,7 @@ check(f"日志 {N} 条", s.conn.execute("SELECT count(*) FROM memory_log").fetch
 print(f"同一条消息被 {N} 个请求同时写入 messages")
 PATH = os.path.join(tmp, "c.db")
 s = MemoryStore(open_db(PATH)); sid = s.start_session(7)
-res, err = run_parallel(N, lambda st, i: st.append_message(sid, 1, "user", "hi")["duplicate"])
+res, err = run_parallel(N, lambda st, i: st.append_message(7, sid, 1, "user", "hi")["duplicate"])
 check("没有报错", err == [])
 check("只写入 1 条，其余返回重复", res.count(False) == 1 and res.count(True) == N - 1)
 check("messages 表里只有 1 条", s.conn.execute("SELECT count(*) FROM messages").fetchone()[0] == 1)
