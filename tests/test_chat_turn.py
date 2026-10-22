@@ -1189,5 +1189,114 @@ class ChatTurnTests(unittest.TestCase):
                     self.assertIs(raised.exception, error)
                     self.assertEqual(self.calls.count(label), 1)
 
+
+
+class YearPushdownTests(unittest.TestCase):
+    setUp = ChatTurnTests.setUp
+    run_turn = ChatTurnTests.run_turn
+
+    def test_bounds_and_absent_or_null_values_are_forwarded(self):
+        for bounds, expected in [({}, (None, None)), ({"year_from": None, "year_to": None}, (None, None)),
+                                 ({"year_from": 2000}, (2000, None)),
+                                 ({"year_to": 2010}, (None, 2010)),
+                                 ({"year_from": 2000, "year_to": 2010}, (2000, 2010))]:
+            with self.subTest(bounds=bounds):
+                self.setUp()
+                self.extractor.payload["current_request"]["constraints"] = bounds
+                before = deepcopy(self.extractor.payload)
+                self.assertEqual(self.run_turn()["status"], "success")
+                self.assertEqual(self.movies.query, (None, None, *expected, 10, None))
+                self.assertEqual(self.extractor.payload, before)
+
+    def test_invalid_years_stop_after_extraction_for_all_strategies(self):
+        invalid = [{field: value} for field in ("year_from", "year_to")
+                   for value in (True, False, "2000", 2000.0)]
+        invalid.append({"year_from": 2010, "year_to": 2000})
+        for strategy in ("no", "all", "selective"):
+            for bounds in invalid:
+                with self.subTest(strategy=strategy, bounds=bounds):
+                    self.setUp()
+                    self.extractor.payload["current_request"]["constraints"] = bounds
+                    before = deepcopy(self.extractor.payload)
+                    r = self.run_turn(strategy=strategy)
+                    self.assertEqual(r["status"], "failed")
+                    self.assertEqual(r["failed_steps"], [{"step": "extraction", "code": "invalid_year_constraints"}])
+                    self.assertEqual(r["write_status"], {"user_message": "confirmed", "candidates": "not_attempted",
+                                                       "assistant_message": "not_attempted", "memory_usage": "not_attempted"})
+                    self.assertTrue(r["user_message_saved"])
+                    self.assertFalse(r["assistant_message_saved"])
+                    self.assertEqual(r["recommendation_status"], "not_started")
+                    self.assertEqual(r["usage_feedback_status"], "skipped")
+                    self.assertIsNone(r["memory_write_result"])
+                    self.assertEqual(self.calls, ["save_user", "extract"])
+                    self.assertEqual(len(self.store.messages), 1)
+                    self.assertEqual(self.extractor.payload, before)
+
+    def test_invalid_constraints_object_stops_before_candidate_write(self):
+        for value in (None, [], "invalid"):
+            with self.subTest(value=value):
+                self.setUp()
+                self.extractor.payload["current_request"]["constraints"] = value
+                r = self.run_turn()
+                self.assertEqual(r["failed_steps"], [{"step": "extraction", "code": "invalid_current_request"}])
+                self.assertEqual(self.calls, ["save_user", "extract"])
+
+    def test_year_pushdown_recovers_candidates_before_real_limit(self):
+        source = [dict(self.movies.candidates[0], movie_id=1, year=1980),
+                  dict(self.movies.candidates[0], movie_id=2, year=None),
+                  dict(self.movies.candidates[0], movie_id=42, year=2000),
+                  dict(self.movies.candidates[0], movie_id=44, year=2010),
+                  dict(self.movies.candidates[0], movie_id=45, year=2020)]
+        request = {"genres": ["comedy"], "exclude_genres": ["horror"],
+                   "constraints": {"year_from": 2000, "year_to": 2010}}
+        from strategy_recommendation.filtering import filter_movie_candidates
+        self.assertEqual(filter_movie_candidates(source[:2], request), [])
+        class LimitedQuery(FakeMovieQuery):
+            def search_movies(inner, genres=None, exclude_genres=None, year_from=None,
+                              year_to=None, limit=10, seed=None):
+                import random
+                inner.calls.append("search")
+                inner.query = (genres, exclude_genres, year_from, year_to, limit, seed)
+                result = [m for m in source if (year_from is None or (m["year"] is not None and m["year"] >= year_from))
+                          and (year_to is None or (m["year"] is not None and m["year"] <= year_to))]
+                if seed is not None:
+                    random.Random(seed).shuffle(result)
+                return result[:limit]
+        self.movies = LimitedQuery(self.calls)
+        self.extractor.payload["current_request"] = request
+        before = deepcopy(source), deepcopy(request)
+        r = self.run_turn(candidate_limit=2)
+        self.assertEqual(r["status"], "success")
+        data = json.loads(self.recommender.user_prompt)
+        self.assertEqual([m["movie_id"] for m in data["candidates"]], [42, 44])
+        self.assertEqual(self.movies.query, (None, None, 2000, 2010, 2, None))
+        # Both inclusive endpoints survive; unknown year is excluded before limit.
+        self.assertEqual((source, request), before)
+        self.run_turn(candidate_limit=2, candidate_seed=31)
+        first = json.loads(self.recommender.user_prompt)["candidates"]
+        self.run_turn(candidate_limit=2, candidate_seed=31)
+        self.assertEqual(json.loads(self.recommender.user_prompt)["candidates"], first)
+
+    def test_three_strategies_use_identical_year_query_without_soft_pushdown(self):
+        for strategy in ("no", "all", "selective"):
+            with self.subTest(strategy=strategy):
+                self.setUp()
+                if strategy != "no":
+                    cls = FakeAllStore if strategy == "all" else FakeSelectiveStore
+                    self.store = cls(self.calls, [])
+                    self.storage = StorageAdapter(self.store)
+                self.extractor.payload["current_request"]["constraints"] = {"year_from": 2001, "year_to": 2002}
+                self.assertEqual(self.run_turn(strategy=strategy)["status"], "success")
+                self.assertEqual(self.movies.query, (None, None, 2001, 2002, 10, None))
+
+    def test_final_filter_still_rejects_provider_year_violations(self):
+        self.extractor.payload["current_request"]["constraints"] = {"year_from": 2020}
+        self.movies.candidates.append(dict(self.movies.candidates[0], movie_id=44, year=None))
+        r = self.run_turn()
+        self.assertEqual(r["status"], "success")
+        self.assertEqual(r["recommendations"], [])
+        self.assertNotIn("generate", self.calls)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -206,6 +206,17 @@ def chat_turn(
     elif not isinstance(request, Mapping):
         return _failure(result, "extraction", "invalid_current_request")
 
+    # Validate current-turn hard bounds before Candidate writes or retrieval.
+    constraints = request.get("constraints", {})
+    if not isinstance(constraints, Mapping):
+        return _failure(result, "extraction", "invalid_current_request")
+    year_from = constraints.get("year_from")
+    year_to = constraints.get("year_to")
+    if any(value is not None and type(value) is not int for value in (year_from, year_to)):
+        return _failure(result, "extraction", "invalid_year_constraints")
+    if year_from is not None and year_to is not None and year_from > year_to:
+        return _failure(result, "extraction", "invalid_year_constraints")
+
     result["write_status"]["candidates"] = "unknown"
     try:
         write_result = storage.apply_candidates(user_id, session_id, turn_id, payload)
@@ -237,7 +248,9 @@ def chat_turn(
         # The existing strategy's k-contract ValueError propagates explicitly;
         # never truncate or reinterpret a provider's oversized result.
     try:
-        raw_candidates = movies.search_movies(limit=candidate_limit, seed=candidate_seed)
+        raw_candidates = movies.search_movies(
+            year_from=year_from, year_to=year_to, limit=candidate_limit, seed=candidate_seed,
+        )
     except DependencyFailure:
         return _failure(result, "movie_query", "dependency_error")
     # These two public functions explicitly signal invalid supplied data and
