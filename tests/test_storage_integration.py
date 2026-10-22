@@ -395,7 +395,7 @@ class StorageIntegrationTests(unittest.TestCase):
             self.assertEqual(result["recommendation_status"], "not_started")
             self.assertFalse(result["user_message_saved"])
             self.assertFalse(result["assistant_message_saved"])
-            self.assertEqual(result["write_status"], {"user_message": "unknown", "candidates": "not_attempted", "assistant_message": "not_attempted"})
+            self.assertEqual(result["write_status"], {"user_message": "unknown", "candidates": "not_attempted", "assistant_message": "not_attempted", "memory_usage": "not_attempted"})
             self.assertEqual(list(self.conn.iterdump()), before)
 
 if __name__ == "__main__":

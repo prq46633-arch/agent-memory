@@ -53,6 +53,7 @@ class WriteStatus(TypedDict):
     user_message: WriteState
     candidates: WriteState
     assistant_message: WriteState
+    memory_usage: WriteState
 
 
 class FailedStep(TypedDict):
@@ -74,7 +75,7 @@ class ChatTurnResult(TypedDict):
     assistant_message_saved: bool
     write_status: WriteStatus
     memory_write_result: dict[str, Any] | None
-    usage_feedback_status: Literal["skipped"]
+    usage_feedback_status: Literal["skipped", "confirmed", "unknown"]
     failed_steps: list[FailedStep]
 
 
@@ -102,7 +103,8 @@ def _positive_integer(value: object, name: str) -> None:
 
 
 def _failure(result: ChatTurnResult, step: str, code: str) -> ChatTurnResult:
-    if result["recommendation_status"] == "generated":
+    if (result["recommendation_status"] == "generated"
+            or (step == "memory_usage" and result["recommendation_status"] == "saved")):
         result["status"] = "partial_success"
     else:
         result["status"] = "failed"
@@ -142,7 +144,9 @@ def chat_turn(
     """Run an authorized No/All turn without retries or historical messages.
 
     No never retrieves memories. All uses the provider's entire selected list.
-    Usage feedback is intentionally skipped for both strategies in this stage.
+    All reports validated references only after assistant persistence is confirmed.
+    No always skips usage feedback. Known feedback failures preserve the saved
+    reply and return partial_success with feedback state unknown.
 
     Caller owns session authorization and serialization of turns. Parameter and
     duplicate errors propagate. Expected business/dependency errors return safe
@@ -170,7 +174,7 @@ def chat_turn(
         "reply": None, "recommendation_status": "not_started",
         "user_message_saved": False, "assistant_message_saved": False,
         "write_status": {"user_message": "not_attempted", "candidates": "not_attempted",
-                         "assistant_message": "not_attempted"},
+                         "assistant_message": "not_attempted", "memory_usage": "not_attempted"},
         "memory_write_result": None, "usage_feedback_status": "skipped", "failed_steps": [],
     }
     result["write_status"]["user_message"] = "unknown"
@@ -275,5 +279,23 @@ def chat_turn(
     result["write_status"]["assistant_message"] = "confirmed"
     result["assistant_message_saved"] = True
     result["recommendation_status"] = "saved"
+    if selected_strategy == Strategy.ALL:
+        used_ids = list(dict.fromkeys(
+            memory_id for recommendation in recommendations
+            for memory_id in recommendation["used_memory_ids"]
+        ))
+        if used_ids:
+            # No commitment is inferred until the provider acknowledges with
+            # None. An exception or invalid return cannot prove rollback.
+            result["write_status"]["memory_usage"] = "unknown"
+            result["usage_feedback_status"] = "unknown"
+            try:
+                feedback_result = storage.mark_used(user_id, used_ids)
+            except _STORAGE_ERRORS as error:
+                return _failure(result, "memory_usage", _storage_code(error))
+            if feedback_result is not None:
+                return _failure(result, "memory_usage", "invalid_usage_feedback_result")
+            result["write_status"]["memory_usage"] = "confirmed"
+            result["usage_feedback_status"] = "confirmed"
     result["status"] = "success"
     return result

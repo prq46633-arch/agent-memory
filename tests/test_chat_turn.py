@@ -54,6 +54,11 @@ class FakeAllStore(FakeStore):
         self.retrieval_args = (user_id, session_id)
         return self.memories
 
+    def mark_used(self, user_id, memory_ids):
+        self.calls.append("mark_used")
+        self.usage_args = (user_id, memory_ids)
+        return None
+
 
 class FakeMovieQuery:
     def __init__(self, calls):
@@ -355,8 +360,9 @@ class ChatTurnTests(unittest.TestCase):
     def assert_failure(self, result, step, code="dependency_error", status="failed"):
         self.assertEqual(result["status"], status)
         self.assertEqual(result["failed_steps"], [{"step": step, "code": code}])
-        self.assertFalse(result["assistant_message_saved"])
-        self.assertEqual(result["usage_feedback_status"], "skipped")
+        self.assertEqual(result["assistant_message_saved"], step == "memory_usage")
+        self.assertEqual(result["usage_feedback_status"], "unknown" if step == "memory_usage" else "skipped")
+        self.assertEqual(result["write_status"]["memory_usage"], "unknown" if step == "memory_usage" else "not_attempted")
         self.assertNotIn("SECRET_API_KEY", json.dumps(result["failed_steps"]))
 
     def install_failure(self, target, name, label, error):
@@ -370,7 +376,7 @@ class ChatTurnTests(unittest.TestCase):
         result = self.run_turn()
         self.assert_failure(result, "user_message_save")
         self.assertFalse(result["user_message_saved"])
-        self.assertEqual(result["write_status"], {"user_message": "unknown", "candidates": "not_attempted", "assistant_message": "not_attempted"})
+        self.assertEqual(result["write_status"], {"user_message": "unknown", "candidates": "not_attempted", "assistant_message": "not_attempted", "memory_usage": "not_attempted"})
         self.assertIsNone(result["memory_write_result"])
         self.assertEqual(result["recommendation_status"], "not_started")
         self.assertEqual(self.calls, ["save_user"])
@@ -498,7 +504,7 @@ class ChatTurnTests(unittest.TestCase):
 
     def test_success_confirms_all_writes(self):
         result = self.run_turn()
-        self.assertEqual(result["write_status"], {"user_message": "confirmed", "candidates": "confirmed", "assistant_message": "confirmed"})
+        self.assertEqual(result["write_status"], {"user_message": "confirmed", "candidates": "confirmed", "assistant_message": "confirmed", "memory_usage": "not_attempted"})
         self.assertEqual(result["failed_steps"], [])
 
     def test_internal_message_ack_type_error_propagates(self):
@@ -623,7 +629,8 @@ class ChatTurnTests(unittest.TestCase):
         self.assertEqual(result["recommendations"][0]["used_memory_ids"], [9])
         self.assertIs(build.call_args.args[3], records)
         self.assertIs(validate.call_args.kwargs["memories"], records)
-        self.assertEqual(result["usage_feedback_status"], "skipped")
+        self.assertEqual(result["usage_feedback_status"], "confirmed")
+        self.assertEqual(self.store.usage_args, (7, [9]))
 
     def test_all_rejects_unselected_reference_even_if_in_write_result(self):
         self.use_all_store()
@@ -670,7 +677,7 @@ class ChatTurnTests(unittest.TestCase):
                 self.assertEqual(result["strategy"], "all")
                 self.assertEqual(result["recommendation_status"], "not_started")
                 self.assertTrue(result["user_message_saved"])
-                self.assertEqual(result["write_status"], {"user_message": "confirmed", "candidates": "confirmed", "assistant_message": "not_attempted"})
+                self.assertEqual(result["write_status"], {"user_message": "confirmed", "candidates": "confirmed", "assistant_message": "not_attempted", "memory_usage": "not_attempted"})
                 self.assertIs(result["memory_write_result"], self.store.write_result)
                 self.assertEqual(self.calls, ["save_user", "extract", "apply", "get_all"])
 
@@ -689,7 +696,7 @@ class ChatTurnTests(unittest.TestCase):
         self.assertEqual(result["recommendation_status"], "generated")
         self.assertEqual(result["recommendations"][0]["used_memory_ids"], [9])
         self.assertIn("合成喜剧", result["reply"])
-        self.assertEqual(result["write_status"], {"user_message": "confirmed", "candidates": "confirmed", "assistant_message": "unknown"})
+        self.assertEqual(result["write_status"], {"user_message": "confirmed", "candidates": "confirmed", "assistant_message": "unknown", "memory_usage": "not_attempted"})
         self.assertEqual(self.calls, ["save_user", "extract", "apply", "get_all", "search", "generate", "save_assistant"])
 
     def test_all_retrieval_programming_errors_propagate(self):
@@ -707,7 +714,10 @@ class ChatTurnTests(unittest.TestCase):
     def test_switching_all_then_no_does_not_reuse_previous_memory_context(self):
         self.use_all_store()
         self.recommender.parsed["recommendations"][0]["used_memory_ids"] = [9]
-        self.assertEqual(self.run_turn(strategy="all")["status"], "success")
+        first = self.run_turn(strategy="all")
+        self.assertEqual(first["status"], "success")
+        self.assertEqual(first["usage_feedback_status"], "confirmed")
+        self.assertEqual(self.store.usage_args, (7, [9]))
         self.calls.clear()
         self.store.get_all_memories = self.store._forbidden
         self.recommender.parsed["recommendations"][0]["used_memory_ids"] = []
@@ -731,10 +741,238 @@ class ChatTurnTests(unittest.TestCase):
                 self.assert_failure(result, "user_message_save", "session_not_found")
                 self.assertEqual(attempts, [(8, 3, 1, "user")])
                 self.assertEqual(self.calls, ["save_user"])
-                self.assertEqual(result["write_status"], {"user_message": "unknown", "candidates": "not_attempted", "assistant_message": "not_attempted"})
+                self.assertEqual(result["write_status"], {"user_message": "unknown", "candidates": "not_attempted", "assistant_message": "not_attempted", "memory_usage": "not_attempted"})
                 self.assertEqual(result["recommendation_status"], "not_started")
                 self.assertIsNone(result["memory_write_result"])
                 self.assertNotIn("private ownership detail", json.dumps(result))
+
+    def test_all_usage_none_return_confirms_feedback_with_actual_user_id(self):
+        records = self.use_all_store()
+        records[0]["user_id"] = 8
+        self.recommender.parsed["recommendations"][0]["used_memory_ids"] = [9]
+        result = self.run_turn(strategy="all", user_id=8)
+        self.assertEqual(result["status"], "success")
+        self.assertEqual(result["usage_feedback_status"], "confirmed")
+        self.assertEqual(self.store.usage_args, (8, [9]))
+        self.assertEqual(self.calls, ["save_user", "extract", "apply", "get_all", "search", "generate", "save_assistant", "mark_used"])
+        self.assertEqual(self.store.messages[-1][0], 8)
+        self.assertTrue(result["assistant_message_saved"])
+        self.assertEqual(result["recommendation_status"], "saved")
+        self.assertEqual(result["write_status"], {"user_message": "confirmed", "candidates": "confirmed", "assistant_message": "confirmed", "memory_usage": "confirmed"})
+        self.assertEqual(result["failed_steps"], [])
+
+    def test_all_usage_deduplicates_validated_ids_in_first_reference_order(self):
+        records = self.use_all_store(ids=(7, 9, 11, 15))
+        before = deepcopy(records)
+        self.extractor.payload["current_request"] = {}
+        self.recommender.parsed = {"recommendations": [
+            {"movie_id": 42, "reason": "本轮依据一", "used_memory_ids": [11, 7]},
+            {"movie_id": 43, "reason": "本轮依据二", "used_memory_ids": [7, 9, 11]},
+        ]}
+        parsed_before = deepcopy(self.recommender.parsed)
+        result = self.run_turn(strategy="all")
+        self.assertEqual(result["usage_feedback_status"], "confirmed")
+        self.assertEqual(self.store.usage_args, (7, [11, 7, 9]))
+        self.assertNotIn(15, self.store.usage_args[1])
+        self.assertEqual(self.calls.count("mark_used"), 1)
+        self.assertEqual(records, before)
+        self.assertEqual(self.recommender.parsed, parsed_before)
+
+    def test_usage_follows_real_assistant_acknowledgement(self):
+        from strategy_recommendation.chat_turn import _message_ack
+        self.use_all_store()
+        self.recommender.parsed["recommendations"][0]["used_memory_ids"] = [9]
+        acknowledged = []
+        def ack(value):
+            valid = _message_ack(value)
+            if self.calls[-1] == "save_assistant":
+                self.assertTrue(valid)
+                self.assertIs(value["duplicate"], False)
+                acknowledged.append(True)
+            return valid
+        mark = self.store.mark_used
+        def usage(user_id, ids):
+            self.assertEqual(acknowledged, [True])
+            return mark(user_id, ids)
+        self.store.mark_used = usage
+        with patch("strategy_recommendation.chat_turn._message_ack", side_effect=ack):
+            result = self.run_turn(strategy="all")
+        self.assertEqual(result["usage_feedback_status"], "confirmed")
+        self.assertEqual(self.calls[-2:], ["save_assistant", "mark_used"])
+
+    def test_usage_consumes_validator_output_not_mutated_raw_llm_object(self):
+        from strategy_recommendation.validation import validate_recommendations
+        self.use_all_store()
+        self.recommender.parsed["recommendations"][0]["used_memory_ids"] = [9]
+        def validate(*args, **kwargs):
+            output = validate_recommendations(*args, **kwargs)
+            # Simulate the independent raw object changing after validation.
+            self.recommender.parsed["recommendations"][0]["used_memory_ids"] = [999]
+            return output
+        with patch("strategy_recommendation.chat_turn.validate_recommendations", side_effect=validate):
+            result = self.run_turn(strategy="all")
+        self.assertEqual(result["usage_feedback_status"], "confirmed")
+        self.assertEqual(result["recommendations"][0]["used_memory_ids"], [9])
+        self.assertEqual(self.store.usage_args, (7, [9]))
+
+    def test_all_usage_skip_conditions_remain_skipped(self):
+        for scenario in ("no_selection", "no_references", "empty_recommendations", "empty_candidates", "invalid_reference", "assistant_unknown", "query_failure"):
+            with self.subTest(scenario=scenario):
+                self.setUp()
+                self.use_all_store(ids=() if scenario == "no_selection" else (9,))
+                if scenario == "empty_recommendations":
+                    self.recommender.parsed = {"recommendations": []}
+                elif scenario == "empty_candidates":
+                    self.movies.candidates = []
+                elif scenario == "invalid_reference":
+                    self.recommender.parsed["recommendations"][0]["used_memory_ids"] = [999]
+                elif scenario == "assistant_unknown":
+                    self.recommender.parsed["recommendations"][0]["used_memory_ids"] = [9]
+                    save = self.store.append_message
+                    def append(user_id, session_id, turn_id, role, text, meta=None):
+                        if role == "assistant":
+                            self.calls.append("save_assistant")
+                            return {"duplicate": False}  # No reliable message ack.
+                        return save(user_id, session_id, turn_id, role, text, meta)
+                    self.store.append_message = append
+                elif scenario == "query_failure":
+                    self.install_failure(self.movies, "search_movies", "search", DependencyFailure("unavailable"))
+                result = self.run_turn(strategy="all")
+                self.assertEqual(result["usage_feedback_status"], "skipped")
+                self.assertEqual(result["write_status"]["memory_usage"], "not_attempted")
+                self.assertNotIn("mark_used", self.calls)
+                if scenario == "assistant_unknown":
+                    self.assertEqual(result["status"], "partial_success")
+                    self.assertEqual(result["write_status"]["assistant_message"], "unknown")
+
+    def assert_feedback_unknown(self, result, code="dependency_error"):
+        self.assert_failure(result, "memory_usage", code, status="partial_success")
+        self.assertEqual(result["recommendation_status"], "saved")
+        self.assertTrue(result["user_message_saved"])
+        self.assertTrue(result["assistant_message_saved"])
+        self.assertEqual(result["write_status"], {"user_message": "confirmed", "candidates": "confirmed", "assistant_message": "confirmed", "memory_usage": "unknown"})
+        self.assertEqual(result["recommendations"], self.recommender.parsed["recommendations"])
+        self.assertEqual(result["reply"], self.store.messages[-1][4])
+        self.assertIs(result["memory_write_result"], self.store.write_result)
+        self.assertEqual(self.calls.count("mark_used"), 1)
+        self.assertEqual(self.calls[-2:], ["save_assistant", "mark_used"])
+
+    def test_feedback_known_errors_return_partial_without_retry(self):
+        for error, code in ((MemoryStoreError("memory_not_found", "SECRET_API_KEY"), "memory_not_found"),
+                            (OperationalError("SECRET_API_KEY"), "dependency_error"),
+                            (IntegrityError("SECRET_API_KEY"), "dependency_error")):
+            with self.subTest(error=type(error).__name__):
+                self.setUp()
+                self.use_all_store()
+                self.recommender.parsed["recommendations"][0]["used_memory_ids"] = [9]
+                self.install_failure(self.store, "mark_used", "mark_used", error)
+                result = self.run_turn(strategy="all")
+                self.assert_feedback_unknown(result, code)
+
+    def test_non_none_feedback_result_is_not_reported_as_confirmed(self):
+        class NoTruthiness:
+            def __bool__(self):
+                raise AssertionError("Return value must not be truth-tested")
+        for value in (False, True, {}, 0, [], "SECRET_API_KEY", NoTruthiness()):
+            with self.subTest(value_type=type(value).__name__):
+                self.setUp()
+                self.use_all_store()
+                self.recommender.parsed["recommendations"][0]["used_memory_ids"] = [9]
+                def mark(user_id, ids):
+                    self.calls.append("mark_used")
+                    return value
+                self.store.mark_used = mark
+                result = self.run_turn(strategy="all")
+                self.assert_feedback_unknown(result, "invalid_usage_feedback_result")
+
+    def test_all_then_no_then_all_does_not_reuse_previous_feedback_ids(self):
+        self.use_all_store(ids=(9, 11))
+        self.recommender.parsed["recommendations"][0]["used_memory_ids"] = [9]
+        first = self.run_turn(strategy="all")
+        self.assertEqual(first["usage_feedback_status"], "confirmed")
+        self.assertEqual(self.store.usage_args, (7, [9]))
+        self.calls.clear()
+        mark = self.store.mark_used
+        self.store.mark_used = self.store._forbidden
+        self.store.get_all_memories = self.store._forbidden
+        self.recommender.parsed["recommendations"][0]["used_memory_ids"] = []
+        second = self.run_turn(strategy="no", turn_id=2)
+        self.assertEqual(second["usage_feedback_status"], "skipped")
+        self.assertEqual(second["write_status"]["memory_usage"], "not_attempted")
+        self.assertEqual(json.loads(self.recommender.user_prompt)["memories"], [])
+        self.assertNotIn("mark_used", self.calls)
+        self.store.mark_used = mark
+        self.store.get_all_memories = lambda user_id, session_id: self.store.memories
+        self.recommender.parsed["recommendations"][0]["used_memory_ids"] = [11]
+        third = self.run_turn(strategy="all", turn_id=3)
+        self.assertEqual(third["usage_feedback_status"], "confirmed")
+        self.assertEqual(third["write_status"]["memory_usage"], "confirmed")
+        self.assertEqual(self.store.usage_args, (7, [11]))
+
+    def test_feedback_programming_and_control_errors_still_propagate(self):
+        for error in (TypeError("bug"), ValueError("bug"), RuntimeError("bug"),
+                      NotImplementedError("bug"), RecursionError("bug"), ProgrammingError("bug"),
+                      AssertionError("bug"), KeyboardInterrupt(), SystemExit(2)):
+            with self.subTest(error=type(error).__name__):
+                self.setUp()
+                self.use_all_store()
+                self.recommender.parsed["recommendations"][0]["used_memory_ids"] = [9]
+                self.install_failure(self.store, "mark_used", "mark_used", error)
+                with self.assertRaises(type(error)) as raised:
+                    self.run_turn(strategy="all")
+                self.assertIs(raised.exception, error)
+                self.assertEqual(self.calls.count("mark_used"), 1)
+                self.assertEqual(self.calls[-2:], ["save_assistant", "mark_used"])
+
+    def test_feedback_exception_after_write_is_unknown_not_rolled_back(self):
+        self.use_all_store()
+        self.recommender.parsed["recommendations"][0]["used_memory_ids"] = [9]
+        mark = self.store.mark_used
+        def write_then_fail(user_id, ids):
+            mark(user_id, ids)
+            raise OperationalError("SECRET_API_KEY after write")
+        self.store.mark_used = write_then_fail
+        result = self.run_turn(strategy="all")
+        self.assert_feedback_unknown(result)
+        self.assertEqual(self.store.usage_args, (7, [9]))
+
+    def test_feedback_unknown_external_code_is_not_leaked(self):
+        self.use_all_store()
+        self.recommender.parsed["recommendations"][0]["used_memory_ids"] = [9]
+        self.install_failure(self.store, "mark_used", "mark_used",
+                             MemoryStoreError("SECRET_API_KEY", "PRIVATE_PROMPT_SENTINEL"))
+        result = self.run_turn(strategy="all")
+        self.assert_feedback_unknown(result)
+        self.assertNotIn("SECRET_API_KEY", json.dumps(result))
+        self.assertNotIn("PRIVATE_PROMPT_SENTINEL", json.dumps(result))
+
+    def test_failed_feedback_then_no_then_all_uses_fresh_states(self):
+        self.use_all_store(ids=(9, 11))
+        self.recommender.parsed["recommendations"][0]["used_memory_ids"] = [9]
+        mark = self.store.mark_used
+        self.install_failure(self.store, "mark_used", "mark_used", OperationalError("unavailable"))
+        first = self.run_turn(strategy="all")
+        self.assert_feedback_unknown(first)
+        self.calls.clear()
+        self.store.mark_used = self.store._forbidden
+        self.recommender.parsed["recommendations"][0]["used_memory_ids"] = []
+        second = self.run_turn(strategy="no", turn_id=2)
+        self.assertEqual(second["status"], "success")
+        self.assertEqual(second["usage_feedback_status"], "skipped")
+        self.assertEqual(second["write_status"]["memory_usage"], "not_attempted")
+        self.assertNotIn("mark_used", self.calls)
+        self.assertEqual(second["failed_steps"], [])
+        self.store.mark_used = mark
+        self.recommender.parsed["recommendations"][0]["used_memory_ids"] = [11]
+        third = self.run_turn(strategy="all", turn_id=3)
+        self.assertEqual(third["status"], "success")
+        self.assertEqual(third["usage_feedback_status"], "confirmed")
+        self.assertEqual(third["write_status"]["memory_usage"], "confirmed")
+        self.assertEqual(third["failed_steps"], [])
+        self.assertEqual(self.store.usage_args, (7, [11]))
+        # Returning a later success must not rewrite the earlier failure result.
+        self.assertEqual(first["status"], "partial_success")
+        self.assertEqual(first["write_status"]["memory_usage"], "unknown")
 
 if __name__ == "__main__":
     unittest.main()
