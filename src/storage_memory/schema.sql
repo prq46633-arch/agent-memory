@@ -1,4 +1,4 @@
--- 存储与记忆模块 · 表结构 v3.1（对应 06《记忆表设计》第三版、08《接口说明》v0.12）
+-- 存储与记忆模块 · 表结构 v3.2（对应 06《记忆表设计》第三版、08《接口说明》v0.14）
 -- 全部使用 IF NOT EXISTS，重复执行不会报错
 -- 时间统一用 UTC 的 ISO 字符串，如 2026-10-11T08:30:00Z
 
@@ -19,7 +19,11 @@ CREATE TABLE IF NOT EXISTS sessions (
     user_id         INTEGER NOT NULL REFERENCES users(user_id),
     started_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
     last_active_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
-    ended_at        TEXT
+    ended_at        TEXT,
+    -- 创建会话的请求编号（④传入，可为空）。同一用户同一编号重试时返回已建的会话。
+    -- 唯一索引 uq_sessions_create_request 不在这里建：旧库没有这一列，
+    -- 建索引必须在 db.migrate() 补上这一列之后，所以放在 migrate 里。
+    create_request_id TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id, started_at);
 
@@ -127,4 +131,31 @@ CREATE TABLE IF NOT EXISTS processed_turns (
     result       TEXT NOT NULL,          -- 第一次处理的返回结果（JSON）
     created_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
     PRIMARY KEY (session_id, turn_id)
+);
+
+-- ============ 请求登记（08 第十二部分，v3.2 新增） ============
+-- 一次 HTTP 聊天请求对应一行。用来做整轮幂等：分配轮次编号、记录执行状态、
+-- 保存已完成请求的响应，重试时原样返回，不重新调用 LLM。
+-- status：
+--   in_progress      正在执行（attempt 是当前执行者的令牌）
+--   completed        已完成，response 是最终响应
+--   failed_retryable 执行者报告失败，且助手消息还没写，可以用同一个 request_id 重试
+--   failed           执行者报告失败，声明不可重试
+--   needs_recovery   执行者报告失败时助手消息已经写入，不能重跑 LLM，等待以后的恢复机制
+CREATE TABLE IF NOT EXISTS turn_requests (
+    user_id            INTEGER NOT NULL REFERENCES users(user_id),
+    request_id         TEXT NOT NULL,
+    session_id         INTEGER NOT NULL REFERENCES sessions(session_id),
+    turn_id            INTEGER NOT NULL CHECK (turn_id > 0),
+    fingerprint        TEXT NOT NULL,          -- ④计算，存储层只比较
+    status             TEXT NOT NULL CHECK (status IN
+                       ('in_progress', 'completed', 'failed_retryable', 'failed', 'needs_recovery')),
+    attempt            INTEGER NOT NULL DEFAULT 1 CHECK (attempt > 0),
+    response           TEXT,                   -- JSON 对象，原样存取
+    error_code         TEXT,
+    created_at         TEXT NOT NULL,
+    updated_at         TEXT NOT NULL,
+    attempt_started_at TEXT NOT NULL,          -- 本次执行开始时间，用来判断是否超时（stale）
+    PRIMARY KEY (user_id, request_id),
+    UNIQUE (session_id, turn_id)               -- 兜底：同一会话的轮次编号不会重复分配
 );
