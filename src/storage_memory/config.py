@@ -54,6 +54,13 @@ class MemoryConfig:
     # 演示时可以调小，方便展示短期记忆过期。
     session_timeout_minutes: int = 30
 
+    # ---------- 请求登记（08 第十二部分） ----------
+    # 一个请求“处理中”超过这么多秒，begin_turn 的报错里带 stale=true。
+    # 第一版只做标记，不允许别的执行者接管（④要求，2026-10-23）。
+    request_stale_seconds: int = 120
+    # complete_turn 接收的 response 序列化后的最大字节数（UTF-8）。
+    max_response_bytes: int = 256 * 1024
+
     def __post_init__(self):
         """参数自检：错的参数比错的代码更难发现，所以在构造时就拦住。"""
         if not 0 < self.reinforce_alpha < 1:
@@ -64,6 +71,10 @@ class MemoryConfig:
             raise ValueError("forget_threshold 必须在 0 和 1 之间")
         if self.default_k < 1:
             raise ValueError("default_k 至少为 1")
+        if self.request_stale_seconds < 1:
+            raise ValueError("request_stale_seconds 至少为 1")
+        if self.max_response_bytes < 1:
+            raise ValueError("max_response_bytes 至少为 1")
         if self.promote_after_sessions < 1:
             raise ValueError("promote_after_sessions 至少为 1")
         for name, value in self.initial_confidence.items():

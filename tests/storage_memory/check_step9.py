@@ -141,6 +141,64 @@ check("文件库里也能写入 Dune 2021", c.execute("SELECT count(*) FROM memo
 c.close()
 
 
+print("v3.1 → v3.2：请求登记（④要求的旧 Schema 兼容性测试）")
+# fixtures/schema_v3_1_old.sql 是 PR #2 合并后 main 上的 schema.sql 原文件（user_version = 2）
+V31 = (pathlib.Path(__file__).parent / "fixtures" / "schema_v3_1_old.sql").read_text(encoding="utf-8")
+def make_v31_db(path=":memory:"):
+    conn = connect(path)
+    conn.executescript(V31)
+    conn.execute("PRAGMA user_version = 2")
+    conn.execute("INSERT INTO users(user_id) VALUES (7)")
+    conn.execute("INSERT INTO sessions(user_id) VALUES (7)")
+    conn.execute("""INSERT INTO memories(user_id, about, layer, type, value, seen, sentiment,
+                    confidence, source_text, session_id)
+                    VALUES (7, 'self', 'long', 'genre', 'sci-fi', 'unknown', 'like', 0.8, 'I love sci-fi', 1)""")
+    conn.execute("INSERT INTO messages(session_id, turn_id, role, text) VALUES (1, 1, 'user', 'I love sci-fi')")
+    conn.execute("INSERT INTO processed_turns(session_id, turn_id, source_text, result) VALUES (1, 1, 'I love sci-fi', '{}')")
+    conn.commit()
+    return conn
+def table_dump(conn, t):
+    return [tuple(r) for r in conn.execute(f"SELECT * FROM {t} ORDER BY rowid")]
+
+c = make_v31_db()
+check("旧库确实是 v3.1：没有 turn_requests 表、会话表没有 create_request_id",
+      "turn_requests" not in {r[0] for r in c.execute("SELECT name FROM sqlite_master")}
+      and "create_request_id" not in {r[1] for r in c.execute("PRAGMA table_info(sessions)")})
+before = {t: table_dump(c, t) for t in ("users", "memories", "messages", "processed_turns")}
+sess_before = table_dump(c, "sessions")
+init_db(c)
+check(f"升级后版本号是 {SCHEMA_VERSION}", c.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION)
+check("新增了 turn_requests 表", "turn_requests" in {r[0] for r in c.execute("SELECT name FROM sqlite_master")})
+check("会话表补上了 create_request_id 列", "create_request_id" in {r[1] for r in c.execute("PRAGMA table_info(sessions)")})
+check("建好了唯一索引 uq_sessions_create_request", "uq_sessions_create_request" in indexes(c))
+check("用户、记忆、消息、已处理轮次一行不少、一个字段不变",
+      all(table_dump(c, t) == before[t] for t in before))
+check("已有会话原有字段不变，新列为空",
+      [r[:-1] for r in table_dump(c, "sessions")] == sess_before and all(r[-1] is None for r in table_dump(c, "sessions")))
+before = ({t: table_dump(c, t) for t in ("sessions", "memories", "messages")}, indexes(c))
+init_db(c); init_db(c); migrate(c)
+check("再升级 3 次不报错，数据和索引不变",
+      ({t: table_dump(c, t) for t in ("sessions", "memories", "messages")}, indexes(c)) == before)
+s = MemoryStore(c)
+check("升级后旧会话可以继续用：begin_turn 避开已用的第 1 轮，分到第 2 轮",
+      s.begin_turn(7, 1, "q1", "fp")["turn_id"] == 2)
+new = s.start_session(7, request_id="create-1")
+check("升级后 start_session(request_id) 幂等", s.start_session(7, request_id="create-1") == new)
+check("升级后旧接口照常工作（检索、列会话）",
+      len(s.get_all_memories(7, 1)) == 1 and len(s.list_sessions(7)) == 2)
+c = make_v31_db()
+c.execute("INSERT INTO sessions(user_id) VALUES (7)"); c.commit()
+init_db(c)
+check("多个旧会话升级后，create_request_id 都为空也不违反唯一索引（部分索引只管非空）",
+      c.execute("SELECT count(*) FROM sessions WHERE create_request_id IS NULL").fetchone()[0] == 2)
+
+print("v3（最早的旧库）一步升级到 v3.2")
+c = make_old_db()
+init_db(c)
+check("旧片名索引删了、请求登记的表和列都有了",
+      "uq_mem_movie_title" not in indexes(c) and "uq_sessions_create_request" in indexes(c)
+      and "create_request_id" in {r[1] for r in c.execute("PRAGMA table_info(sessions)")})
+
 print("全新数据库")
 c = connect(); init_db(c)
 check("新库直接是新版本", c.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION)
