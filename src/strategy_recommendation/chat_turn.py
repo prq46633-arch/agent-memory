@@ -10,7 +10,7 @@ from .adapters.movies import MovieQuery
 from .adapters.storage import StorageAdapter
 from .contracts import Strategy
 from .filtering import filter_movie_candidates
-from .dto import DTOConsistencyError, project_recommendation_cards
+from .dto import DTOConsistencyError, RecommendationCard, project_recommendation_cards
 from .snapshots import SnapshotConsistencyError, build_assistant_snapshot
 from .prompt import build_recommendation_prompt
 from .strategies import select_all_memories, select_no_memories, select_selective_memories
@@ -70,6 +70,7 @@ class ChatTurnResult(TypedDict):
     turn_id: int
     strategy: str
     recommendations: list[ValidatedRecommendation]
+    recommendation_cards: list[RecommendationCard]
     reply: str | None
     recommendation_status: Literal["not_started", "failed", "generated", "saved"]
     # False means success is not confirmed, never proof that a write rolled back.
@@ -179,6 +180,7 @@ def chat_turn(
     result: ChatTurnResult = {
         "status": "failed", "user_id": user_id, "session_id": session_id,
         "turn_id": turn_id, "strategy": selected_strategy.value, "recommendations": [],
+        "recommendation_cards": [],
         "reply": None, "recommendation_status": "not_started",
         "user_message_saved": False, "assistant_message_saved": False,
         "write_status": {"user_message": "not_attempted", "candidates": "not_attempted",
@@ -301,6 +303,7 @@ def chat_turn(
     except SnapshotConsistencyError:
         return _failure(result, "snapshot_build", "invalid_snapshot")
     result["recommendations"] = recommendations
+    result["recommendation_cards"] = cards
     result["reply"] = reply
     result["recommendation_status"] = "generated"
 

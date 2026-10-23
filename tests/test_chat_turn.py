@@ -1331,6 +1331,9 @@ class ChatTurnSnapshotTests(unittest.TestCase):
                 self.assertEqual(meta["snapshot_version"], 1)
                 self.assertEqual(meta["strategy"], strategy)
                 self.assertEqual(parse_assistant_snapshot(meta)["snapshot_status"], "complete")
+                self.assertEqual(r["recommendation_cards"], meta["recommendations"])
+                for card in r["recommendation_cards"]:
+                    self.assertEqual(set(card), {"movie_id", "title", "year", "genres", "reason", "used_memory_ids"})
                 self.assertEqual([c["movie_id"] for c in meta["recommendations"]], [43, 42])
                 self.assertEqual(meta["recommendations"][1], {"movie_id": 42, "title": "合成喜剧", "year": None,
                                  "genres": [], "reason": "选择甲", "used_memory_ids": []})
@@ -1344,7 +1347,9 @@ class ChatTurnSnapshotTests(unittest.TestCase):
             self.setUp()
             if empty_candidates: self.movies.candidates = []
             else: self.recommender.parsed = {"recommendations": []}
-            self.assertEqual(self.run_turn()["status"], "success")
+            result = self.run_turn()
+            self.assertEqual(result["status"], "success")
+            self.assertEqual(result["recommendation_cards"], [])
             self.assertEqual(parse_assistant_snapshot(self.store.messages[-1][5]),
                              {"strategy": "no", "snapshot_status": "complete", "recommendations": []})
 
@@ -1364,6 +1369,7 @@ class ChatTurnSnapshotTests(unittest.TestCase):
                                                        "assistant_message": "not_attempted", "memory_usage": "not_attempted"})
                 self.assertEqual(r["usage_feedback_status"], "skipped")
                 self.assertEqual(r["recommendations"], [])
+                self.assertEqual(r["recommendation_cards"], [])
                 self.assertIsNone(r["reply"])
                 self.assertTrue(r["user_message_saved"])
                 self.assertFalse(r["assistant_message_saved"])
@@ -1401,6 +1407,56 @@ class ChatTurnSnapshotTests(unittest.TestCase):
                 self.assertNotEqual(attempted[0], old)
                 self.assertEqual(self.calls.count("save_assistant"), 1)
                 self.assertNotIn("mark_used", self.calls)
+
+
+
+    def test_returned_cards_are_independent_of_candidates_recommendations_and_saved_meta(self):
+        self.use_all_store()
+        self.recommender.parsed["recommendations"][0]["used_memory_ids"] = [9]
+        result = self.run_turn(strategy="all")
+        before = deepcopy((self.movies.candidates, result["recommendations"], self.store.messages[-1][5]))
+        result["recommendation_cards"][0]["genres"].append("changed")
+        result["recommendation_cards"][0]["used_memory_ids"].append(999)
+        self.assertEqual((self.movies.candidates, result["recommendations"], self.store.messages[-1][5]), before)
+        self.assertIsNot(result["recommendation_cards"][0]["genres"], self.movies.candidates[0]["genres"])
+
+    def test_validation_failure_returns_no_cards(self):
+        self.recommender.parsed["recommendations"][0]["movie_id"] = 999
+        result = self.run_turn()
+        self.assertEqual(result["status"], "failed")
+        self.assertEqual(result["recommendation_status"], "failed")
+        self.assertEqual(result["recommendation_cards"], [])
+        self.assertNotIn("save_assistant", self.calls)
+
+    def test_partial_results_keep_cards_without_claiming_persistence_or_feedback(self):
+        for failure in ("assistant", "feedback"):
+            with self.subTest(failure=failure):
+                self.setUp(); self.use_all_store()
+                self.recommender.parsed["recommendations"][0]["used_memory_ids"] = [9]
+                if failure == "assistant":
+                    append = self.store.append_message
+                    def save(user_id, session_id, turn_id, role, text, meta=None):
+                        if role == "assistant":
+                            self.calls.append("save_assistant")
+                            raise OperationalError("controlled")
+                        return append(user_id, session_id, turn_id, role, text, meta)
+                    self.store.append_message = save
+                else:
+                    def mark(user_id, memory_ids):
+                        self.calls.append("mark_used")
+                        raise OperationalError("controlled")
+                    self.store.mark_used = mark
+                result = self.run_turn(strategy="all")
+                self.assertEqual(result["status"], "partial_success")
+                self.assertEqual(result["recommendation_cards"], [{"movie_id": 42, "title": "合成喜剧",
+                    "year": 2001, "genres": ["Comedy"], "reason": self.recommender.parsed["recommendations"][0]["reason"],
+                    "used_memory_ids": [9]}])
+                self.assertEqual(result["recommendation_status"], "generated" if failure == "assistant" else "saved")
+                self.assertEqual(result["write_status"]["assistant_message"], "unknown" if failure == "assistant" else "confirmed")
+                self.assertEqual(result["write_status"]["memory_usage"], "not_attempted" if failure == "assistant" else "unknown")
+                self.assertEqual(result["usage_feedback_status"], "skipped" if failure == "assistant" else "unknown")
+                self.assertEqual(self.calls.count("save_assistant"), 1)
+                self.assertEqual(self.calls.count("mark_used"), 0 if failure == "assistant" else 1)
 
 
 if __name__ == "__main__":

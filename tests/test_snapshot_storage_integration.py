@@ -184,6 +184,7 @@ class SnapshotStorageIntegrationTests(unittest.TestCase):
                            extractor=ex, recommender=generator)
         self.assertEqual(result["status"], "success")
         expected = project_recommendation_cards(result["recommendations"], self.movies)
+        self.assertEqual(result["recommendation_cards"], expected)
         for rec in result["recommendations"]:
             self.assertEqual(set(rec), {"movie_id", "reason", "used_memory_ids"})
         saved = self.store.get_messages(self.user_id, self.sid)[1]
@@ -200,6 +201,7 @@ class SnapshotStorageIntegrationTests(unittest.TestCase):
         self.assertEqual(restored["strategy"], result["strategy"])
         self.assertEqual(restored["text"], result["reply"])
         self.assertEqual(restored["recommendations"], expected)
+        self.assertEqual(restored["recommendations"], result["recommendation_cards"])
         self.assertEqual([c["movie_id"] for c in restored["recommendations"]], [84, 42])
         self.assertEqual((ex.calls, movies.calls, generator.calls), (1, 1, 1))
         self.assertNotIn("usage_feedback_status", saved["meta"])
