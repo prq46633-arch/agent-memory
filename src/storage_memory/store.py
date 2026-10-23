@@ -38,10 +38,12 @@ class MemoryStoreError(Exception):
     错误码不变，HTTP 层照样按 code 转状态码。
     """
 
-    def __init__(self, code: str, message: str):
+    def __init__(self, code: str, message: str, details: Optional[dict] = None):
         super().__init__(f"[{code}] {message}")
         self.code = code
         self.message = message
+        # 附加信息，供调用方判断（如 request_in_progress 的 stale、turn_id）。没有时为 {}。
+        self.details = details or {}
 
 
 def _parse(ts: str) -> datetime:
@@ -50,6 +52,11 @@ def _parse(ts: str) -> datetime:
 
 def _fmt(dt: datetime) -> str:
     return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _check_request_id(request_id) -> None:
+    if not isinstance(request_id, str) or not request_id.strip() or len(request_id) > 128:
+        raise MemoryStoreError("invalid_value", "request_id 必须是非空字符串，最长 128 个字符")
 
 
 class MemoryStore:
@@ -110,8 +117,12 @@ class MemoryStore:
                           (self.clock(), session_id))
 
     # ============================================================ 会话
-    def start_session(self, user_id: int) -> int:
+    def start_session(self, user_id: int, request_id: Optional[str] = None) -> int:
         """开始一次会话，返回 session_id（08 第三部分）。
+
+        - request_id（可选，08 第十二部分）：同一用户、同一 request_id 再调用，
+          直接返回第一次创建的 session_id，不再新建，也不再补结束超时会话。
+          用于④的“创建会话”接口超时重试。不传时行为和以前完全一样。
 
         - 用户不存在时自动创建（08 第十部分第 3 条）。
         - 顺带结束这个用户**超时没结束**的旧会话：超过 session_timeout_minutes
@@ -119,9 +130,17 @@ class MemoryStore:
           这样不需要后台定时器——记忆是按用户存的，只有这个用户回来时才需要整理，
           延迟到这时做，结果是一样的。
         """
+        if request_id is not None:
+            _check_request_id(request_id)
         with transaction(self.conn):
             self.conn.execute("INSERT OR IGNORE INTO users(user_id, created_at) VALUES (?, ?)",
                               (user_id, self.clock()))
+            if request_id is not None:
+                old = self.conn.execute(
+                    "SELECT session_id FROM sessions WHERE user_id = ? AND create_request_id = ?",
+                    (user_id, request_id)).fetchone()
+                if old is not None:
+                    return old["session_id"]
             cutoff = _fmt(_parse(self.clock())
                           - timedelta(minutes=self.cfg.session_timeout_minutes))
             stale = self.conn.execute(
@@ -133,8 +152,8 @@ class MemoryStore:
 
             now = self.clock()
             cur = self.conn.execute(
-                "INSERT INTO sessions(user_id, started_at, last_active_at) VALUES (?, ?, ?)",
-                (user_id, now, now))
+                "INSERT INTO sessions(user_id, started_at, last_active_at, create_request_id)"
+                " VALUES (?, ?, ?, ?)", (user_id, now, now, request_id))
             return cur.lastrowid
 
     def end_session(self, user_id: int, session_id: int) -> list:
@@ -768,3 +787,247 @@ class MemoryStore:
             params += [session_id, last_n]
         q += " ORDER BY turn_id, CASE role WHEN 'user' THEN 0 ELSE 1 END, message_id"
         return [Message.from_row(r).to_dict() for r in self.conn.execute(q, params)]
+
+    # ============================================================ 会话查询（只读）
+    # 08 第十二部分。⑤恢复历史对话用：先列会话，再用 get_messages 取消息。
+
+    def _session_out(self, row) -> dict:
+        turns = self.conn.execute(
+            "SELECT COUNT(DISTINCT turn_id) FROM messages WHERE session_id = ?",
+            (row["session_id"],)).fetchone()[0]
+        return {"session_id": row["session_id"], "user_id": row["user_id"],
+                "started_at": row["started_at"], "last_active_at": row["last_active_at"],
+                "ended_at": row["ended_at"], "turn_count": turns}
+
+    def list_sessions(self, user_id: int) -> list:
+        """这个用户的全部会话，按开始时间从新到旧。turn_count 是有消息的轮数。"""
+        self._check_user(user_id)
+        rows = self.conn.execute(
+            "SELECT * FROM sessions WHERE user_id = ? ORDER BY started_at DESC, session_id DESC",
+            (user_id,)).fetchall()
+        return [self._session_out(r) for r in rows]
+
+    def get_session(self, user_id: int, session_id: int) -> dict:
+        """单个会话的信息。会话不存在或不属于这个用户 → session_not_found。"""
+        return self._session_out(self._own_session(user_id, session_id))
+
+    # ============================================================ 请求登记（整轮幂等）
+    # 08 第十二部分。和④的分工：存储层负责登记请求、分配轮次编号、记录状态和响应；
+    # ④负责计算 fingerprint、编排 chat_turn、定义 response 的结构。
+    #
+    # 执行令牌 attempt：begin_turn 每次放行一个执行者时给出（第一次是 1，每重试一次加 1）。
+    # complete_turn / fail_turn 必须带上它。令牌不是当前的，说明调用方是被替换掉的旧执行者，
+    # 一律拒绝（stale_attempt）。只有执行者自己调用 fail_turn 报告失败后才可能重试；
+    # 进程崩溃、没有报告的请求一直停在 in_progress，不会被别人接管（④要求，2026-10-23）。
+
+    def _assistant_written(self, session_id: int, turn_id: int) -> bool:
+        return self.conn.execute(
+            "SELECT 1 FROM messages WHERE session_id = ? AND turn_id = ? AND role = 'assistant'",
+            (session_id, turn_id)).fetchone() is not None
+
+    def _request_row(self, user_id: int, session_id: int, request_id: str):
+        row = self.conn.execute(
+            "SELECT * FROM turn_requests WHERE user_id = ? AND request_id = ?",
+            (user_id, request_id)).fetchone()
+        if row is None or row["session_id"] != session_id:
+            raise MemoryStoreError("request_not_found",
+                                   f"会话 {session_id} 里没有请求 {request_id!r}")
+        return row
+
+    @staticmethod
+    def _check_attempt(attempt) -> None:
+        if not isinstance(attempt, int) or isinstance(attempt, bool) or attempt < 1:
+            raise MemoryStoreError("invalid_value", f"attempt 必须是正整数，收到 {attempt!r}")
+
+    def begin_turn(self, user_id: int, session_id: int, request_id: str,
+                   fingerprint: str) -> dict:
+        """登记一次聊天请求，分配轮次编号。
+
+        返回 {"turn_id", "status", "attempt", "response"}：
+          status = "new"       新请求，已分配 turn_id，开始执行
+          status = "retry"     上次执行者报告了可重试的失败，用同一个 turn_id 重新执行，attempt 加 1
+          status = "completed" 已经完成过，response 是第一次的完整响应，不要重新执行
+        response 只在 completed 时有值，其余为 None。
+
+        出错（都不会改动任何数据）：
+          session_not_found      会话不存在或不属于这个用户
+          session_ended          新请求或重试时会话已结束（已完成的请求仍然可以取回结果）
+          request_conflict       同一个 request_id，但 fingerprint 或会话不同
+          request_in_progress    正在执行；details 里有 turn_id 和 stale（超过 request_stale_seconds）
+          request_needs_recovery 助手消息已写入但请求没有完成，不能重跑 LLM
+          request_failed         执行者声明不可重试；details 里有 error_code
+          invalid_value          request_id 或 fingerprint 不合法
+
+        判重、分配编号、登记在同一个事务（BEGIN IMMEDIATE）里，并发时不会分到相同的轮次。
+        """
+        _check_request_id(request_id)
+        if not isinstance(fingerprint, str) or not fingerprint or len(fingerprint) > 512:
+            raise MemoryStoreError("invalid_value", "fingerprint 必须是非空字符串，最长 512 个字符")
+
+        with transaction(self.conn):
+            sess = self._own_session(user_id, session_id)
+            now = self.clock()
+            row = self.conn.execute(
+                "SELECT * FROM turn_requests WHERE user_id = ? AND request_id = ?",
+                (user_id, request_id)).fetchone()
+
+            if row is not None:
+                if row["session_id"] != session_id or row["fingerprint"] != fingerprint:
+                    raise MemoryStoreError(
+                        "request_conflict",
+                        f"request_id {request_id!r} 已用于另一个请求（内容或会话不同）",
+                        {"turn_id": row["turn_id"]})
+                st, turn = row["status"], row["turn_id"]
+                if st == "completed":
+                    return {"turn_id": turn, "status": "completed", "attempt": row["attempt"],
+                            "response": json.loads(row["response"])}
+                if st == "failed":
+                    raise MemoryStoreError("request_failed",
+                                           f"请求 {request_id!r} 已失败且不可重试，请换新的 request_id",
+                                           {"turn_id": turn, "error_code": row["error_code"]})
+                if st == "needs_recovery":
+                    raise MemoryStoreError("request_needs_recovery",
+                                           f"请求 {request_id!r} 的助手消息已写入但没有完成，需要恢复",
+                                           {"turn_id": turn, "error_code": row["error_code"]})
+                if st == "in_progress":
+                    age = (_parse(now) - _parse(row["attempt_started_at"])).total_seconds()
+                    stale = age > self.cfg.request_stale_seconds
+                    if stale and self._assistant_written(session_id, turn):
+                        raise MemoryStoreError("request_needs_recovery",
+                                               f"请求 {request_id!r} 超时未完成，助手消息已写入，需要恢复",
+                                               {"turn_id": turn, "error_code": None})
+                    raise MemoryStoreError("request_in_progress",
+                                           f"请求 {request_id!r} 正在处理中",
+                                           {"turn_id": turn, "stale": stale})
+                # failed_retryable：同一个 turn_id 重新执行，令牌加 1
+                if sess["ended_at"] is not None:
+                    raise MemoryStoreError("session_ended", f"会话 {session_id} 已经结束，不能重试")
+                attempt = row["attempt"] + 1
+                self.conn.execute(
+                    "UPDATE turn_requests SET status = 'in_progress', attempt = ?, error_code = NULL,"
+                    " attempt_started_at = ?, updated_at = ? WHERE user_id = ? AND request_id = ?",
+                    (attempt, now, now, user_id, request_id))
+                self._touch_session(session_id)
+                return {"turn_id": turn, "status": "retry", "attempt": attempt, "response": None}
+
+            if sess["ended_at"] is not None:
+                raise MemoryStoreError("session_ended", f"会话 {session_id} 已经结束，不能再写入")
+            # 下一个轮次编号：这个会话里已经用过的最大编号 + 1。
+            # 三张表都看：旧流程里由④自己生成的轮次编号也算“用过”，不会撞上。
+            turn = self.conn.execute(
+                "SELECT MAX(t) FROM ("
+                " SELECT MAX(turn_id) AS t FROM turn_requests WHERE session_id = ?"
+                " UNION ALL SELECT MAX(turn_id) FROM messages WHERE session_id = ?"
+                " UNION ALL SELECT MAX(turn_id) FROM processed_turns WHERE session_id = ?)",
+                (session_id, session_id, session_id)).fetchone()[0]
+            turn = (turn or 0) + 1
+            self.conn.execute(
+                "INSERT INTO turn_requests(user_id, request_id, session_id, turn_id, fingerprint,"
+                " status, attempt, created_at, updated_at, attempt_started_at)"
+                " VALUES (?, ?, ?, ?, ?, 'in_progress', 1, ?, ?, ?)",
+                (user_id, request_id, session_id, turn, fingerprint, now, now, now))
+            self._touch_session(session_id)
+            return {"turn_id": turn, "status": "new", "attempt": 1, "response": None}
+
+    def complete_turn(self, user_id: int, session_id: int, request_id: str,
+                      attempt: int, response: dict) -> dict:
+        """登记请求完成，保存最终响应。不写助手消息（助手消息由④用 append_message 保存）。
+
+        返回 {"duplicate": bool}：已完成的请求再用完全相同的 response 调用一次，
+        duplicate 为 true，什么都不改。
+
+        同一个事务里依次检查（任何一项不通过都不改数据）：
+          invalid_value             response 不是 JSON 对象，或不能转成 JSON
+          response_too_large        超过 max_response_bytes
+          session_not_found         会话不存在或不属于这个用户（会话已结束不影响完成登记）
+          request_not_found         这个会话里没有这个请求
+          request_conflict          已完成，但这次的 response 和保存的不同
+          stale_attempt             attempt 不是当前执行者的令牌
+          request_state_invalid     请求不在“处理中”（已经报告过失败）
+          assistant_message_missing 这一轮的助手消息还没写
+        """
+        self._check_attempt(attempt)
+        if not isinstance(response, dict):
+            raise MemoryStoreError("invalid_value", "response 必须是 JSON 对象")
+        try:
+            text = dumps(response)
+            json.dumps(response, allow_nan=False)
+        except (TypeError, ValueError):
+            raise MemoryStoreError("invalid_value", "response 不能转成合法的 JSON")
+        size = len(text.encode("utf-8"))
+        if size > self.cfg.max_response_bytes:
+            raise MemoryStoreError("response_too_large",
+                                   f"response 有 {size} 字节，超过上限 {self.cfg.max_response_bytes}",
+                                   {"size": size, "limit": self.cfg.max_response_bytes})
+
+        with transaction(self.conn):
+            self._own_session(user_id, session_id)
+            row = self._request_row(user_id, session_id, request_id)
+            if row["status"] == "completed":
+                if json.loads(row["response"]) == json.loads(text):
+                    return {"duplicate": True}
+                raise MemoryStoreError("request_conflict",
+                                       f"请求 {request_id!r} 已完成，且保存的响应与这次不同",
+                                       {"turn_id": row["turn_id"]})
+            if attempt != row["attempt"]:
+                raise MemoryStoreError("stale_attempt",
+                                       f"执行令牌 {attempt} 已过期，当前是 {row['attempt']}",
+                                       {"current_attempt": row["attempt"]})
+            if row["status"] != "in_progress":
+                raise MemoryStoreError("request_state_invalid",
+                                       f"请求 {request_id!r} 当前状态是 {row['status']}，不能登记完成",
+                                       {"status": row["status"]})
+            if not self._assistant_written(session_id, row["turn_id"]):
+                raise MemoryStoreError("assistant_message_missing",
+                                       f"第 {row['turn_id']} 轮的助手消息还没保存，不能登记完成",
+                                       {"turn_id": row["turn_id"]})
+            now = self.clock()
+            self.conn.execute(
+                "UPDATE turn_requests SET status = 'completed', response = ?, updated_at = ?"
+                " WHERE user_id = ? AND request_id = ?", (text, now, user_id, request_id))
+            return {"duplicate": False}
+
+    def fail_turn(self, user_id: int, session_id: int, request_id: str, attempt: int,
+                  error_code: str, retryable: bool = True) -> dict:
+        """执行者报告这次执行失败。只能由持有当前令牌的执行者自己调用。
+
+        最终状态由存储层按数据库里的实际情况决定，调用方只能把“可重试”降为“不可重试”：
+          助手消息已写入               → needs_recovery（不能重跑 LLM，否则内容不同会 turn_conflict）
+          助手消息未写入、retryable=True  → failed_retryable（可用同一个 request_id 重试）
+          助手消息未写入、retryable=False → failed（换新的 request_id）
+        为什么助手消息未写入时重跑是安全的：其余步骤重复执行都不会产生新的变化——
+        append_message 写相同内容返回 duplicate，apply_candidates 同一轮返回第一次的结果，
+        mark_used 只更新时间。
+
+        返回 {"status", "retryable"}。同一个令牌重复报告失败：返回已记录的结果，不再改动。
+        出错：invalid_value、session_not_found、request_not_found、
+              stale_attempt、request_state_invalid（请求已完成）。
+        """
+        self._check_attempt(attempt)
+        if not isinstance(error_code, str) or not error_code or len(error_code) > 64:
+            raise MemoryStoreError("invalid_value", "error_code 必须是非空字符串，最长 64 个字符")
+        if not isinstance(retryable, bool):
+            raise MemoryStoreError("invalid_value", "retryable 必须是 true 或 false")
+
+        with transaction(self.conn):
+            self._own_session(user_id, session_id)
+            row = self._request_row(user_id, session_id, request_id)
+            if row["status"] == "completed":
+                raise MemoryStoreError("request_state_invalid",
+                                       f"请求 {request_id!r} 已完成，不能再报告失败",
+                                       {"status": "completed"})
+            if attempt != row["attempt"]:
+                raise MemoryStoreError("stale_attempt",
+                                       f"执行令牌 {attempt} 已过期，当前是 {row['attempt']}",
+                                       {"current_attempt": row["attempt"]})
+            if row["status"] != "in_progress":
+                return {"status": row["status"], "retryable": row["status"] == "failed_retryable"}
+            if self._assistant_written(session_id, row["turn_id"]):
+                status = "needs_recovery"
+            else:
+                status = "failed_retryable" if retryable else "failed"
+            self.conn.execute(
+                "UPDATE turn_requests SET status = ?, error_code = ?, updated_at = ?"
+                " WHERE user_id = ? AND request_id = ?",
+                (status, error_code, self.clock(), user_id, request_id))
+            return {"status": status, "retryable": status == "failed_retryable"}

@@ -40,8 +40,8 @@ def connect(db_path: str = ":memory:") -> sqlite3.Connection:
 
 
 #: 表结构版本号，存在 SQLite 文件头的 user_version 里。
-#: 0 = 没有记录版本的旧库（v3 及以前），2 = 当前版本（v3.1）。
-SCHEMA_VERSION = 2
+#: 0 = 没有记录版本的旧库（v3 及以前），2 = v3.1，3 = 当前版本（v3.2，请求登记）。
+SCHEMA_VERSION = 3
 
 #: 旧版（v3）的电影唯一索引：只看片名，不看年份。
 #: 它会把 Dune（1984）和 Dune（2021）当成同一部，升级时必须删掉。
@@ -81,17 +81,37 @@ def migrate(conn: sqlite3.Connection) -> None:
     2. 先确认新索引已经存在，再删旧索引。顺序反过来的话，中间会有一段时间
        数据库里没有任何片名唯一约束。
     3. 重复执行安全：已经是新版本就直接返回；DROP 用 IF EXISTS。
+
+    v3.1 → v3.2：sessions 表补一列 create_request_id，并建唯一索引
+    uq_sessions_create_request。新表 turn_requests 由 schema.sql 建好（IF NOT EXISTS，
+    对旧库同样生效）。加列只是在表结构里多一列，已有的行这一列为空，数据不动。
     """
     version = conn.execute("PRAGMA user_version").fetchone()[0]
     if version >= SCHEMA_VERSION and not _index_exists(conn, _OLD_MOVIE_TITLE_INDEX):
         return  # 已是最新版本，不拿写锁，避免每个请求开连接时都排队
 
     with transaction(conn):
-        if not _index_exists(conn, _NEW_MOVIE_TITLE_INDEX):
-            raise RuntimeError(
-                f"升级中止：新索引 {_NEW_MOVIE_TITLE_INDEX} 不存在，"
-                f"旧索引 {_OLD_MOVIE_TITLE_INDEX} 保留，数据未改动")
-        conn.execute(f"DROP INDEX IF EXISTS {_OLD_MOVIE_TITLE_INDEX}")
+        # ---- v3 → v3.1：删旧的片名唯一索引
+        if _index_exists(conn, _OLD_MOVIE_TITLE_INDEX):
+            if not _index_exists(conn, _NEW_MOVIE_TITLE_INDEX):
+                raise RuntimeError(
+                    f"升级中止：新索引 {_NEW_MOVIE_TITLE_INDEX} 不存在，"
+                    f"旧索引 {_OLD_MOVIE_TITLE_INDEX} 保留，数据未改动")
+            conn.execute(f"DROP INDEX IF EXISTS {_OLD_MOVIE_TITLE_INDEX}")
+        elif not _index_exists(conn, _NEW_MOVIE_TITLE_INDEX):
+            raise RuntimeError(f"升级中止：新索引 {_NEW_MOVIE_TITLE_INDEX} 不存在，数据未改动")
+
+        # ---- v3.1 → v3.2：会话表补 create_request_id（先查列是否已存在，重复执行安全）
+        cols = {r[1] for r in conn.execute("PRAGMA table_info(sessions)")}
+        if "create_request_id" not in cols:
+            conn.execute("ALTER TABLE sessions ADD COLUMN create_request_id TEXT")
+        conn.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS uq_sessions_create_request"
+            " ON sessions(user_id, create_request_id) WHERE create_request_id IS NOT NULL")
+        if not _index_exists(conn, "uq_sessions_create_request") or \
+                conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'turn_requests'").fetchone() is None:
+            raise RuntimeError("升级中止：请求登记相关的表或索引没有建好，数据未改动")
+
         conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
 
