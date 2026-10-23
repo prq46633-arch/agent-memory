@@ -9,11 +9,11 @@ from copy import deepcopy
 from dataclasses import dataclass
 import hashlib
 import json
-from threading import Lock
 from typing import Protocol
 
 from storage_memory.store import MemoryStoreError
 from .chat_turn import chat_turn
+from .user_guard import UserGuardError, acquire_user_guard
 from .http_dto import HTTPDTOError, project_chat_response, validate_chat_request
 
 
@@ -55,18 +55,9 @@ class ExecutionConfig:
                 "dependency_profile": self.dependency_profile}
 
 
-_REGISTRY_GUARD = Lock()
-_USER_LOCKS = {}  # Stable lock identities; no removal/recreation race. Grows per user.
 _SAFE_STORAGE_CODES = frozenset({"invalid_value", "request_in_progress", "request_needs_recovery",
     "request_failed", "request_conflict", "session_not_found", "session_ended", "stale_attempt",
     "request_not_found", "request_state_invalid", "assistant_message_missing", "response_too_large"})
-
-
-def _user_lock(user_id):
-    with _REGISTRY_GUARD:
-        if user_id not in _USER_LOCKS:
-            _USER_LOCKS[user_id] = Lock()
-        return _USER_LOCKS[user_id]
 
 
 def fingerprint_chat_request(payload: object, config: ExecutionConfig) -> str:
@@ -110,9 +101,10 @@ class RequestCoordinator:
     def execute(self, payload: object, *, storage, movies, extractor, recommender) -> dict:
         request = validate_chat_request(payload)
         fingerprint = fingerprint_chat_request(request, self.config)
-        lock = _user_lock(request["user_id"])
-        if not lock.acquire(blocking=False):
-            raise CoordinatorError("user_busy")
+        try:
+            lease = acquire_user_guard(request["user_id"])
+        except UserGuardError:
+            raise CoordinatorError("user_busy") from None
         turn = attempt = None
         try:
             try:
@@ -178,4 +170,4 @@ class RequestCoordinator:
                              "turn_id": turn, "attempt": attempt, "fingerprint": fingerprint}
             raise
         finally:
-            lock.release()  # No detached workers or time-based early unlock.
+            lease.close()  # No detached workers or time-based early unlock.
