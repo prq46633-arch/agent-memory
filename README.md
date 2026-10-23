@@ -4,6 +4,20 @@
 
 当前 `frontend` 分支提供可独立启动的「映迹」交互演示：原生 HTML / CSS / JavaScript 前端，配套 FastAPI 服务和 SQLite 存储。演示使用 **12 部虚构电影、6 种类型和本地规则推荐**，无需模型密钥；安装依赖后，运行时无需访问外部电影或大模型服务。
 
+## 代码入口与分支
+
+本分支的演示代码完整保存在 [电影推荐前端演示_20261014](电影推荐前端演示_20261014/) 目录中，克隆 `frontend` 后即可按下方步骤运行。
+
+| 入口 | 位置 |
+|---|---|
+| 演示安装与使用说明 | [演示 README](电影推荐前端演示_20261014/README.md) |
+| 页面、样式与交互 | [frontend/](电影推荐前端演示_20261014/frontend/) |
+| HTTP 接口、规则推荐与 SQLite 存储 | [app/](电影推荐前端演示_20261014/app/) |
+| Windows 启动脚本 | [start.cmd](电影推荐前端演示_20261014/start.cmd) |
+| 接口与持久化检查 | [scripts/](电影推荐前端演示_20261014/scripts/) |
+
+项目的 [策略推荐分支](https://github.com/prq46633-arch/agent-memory/tree/feat/strategy-recommendation) 和 [存储记忆分支](https://github.com/prq46633-arch/agent-memory/tree/feat/storage-memory) 分别维护对应模块。本演示使用本目录中的 `app/` 实现；与上述模块的接口集成仍需单独完成。
+
 ## 当前功能
 
 | 模块 | 已实现能力 |
@@ -34,7 +48,15 @@ py -3.12 -m venv .venv
 
 启动后打开 [http://127.0.0.1:8765](http://127.0.0.1:8765)。关闭服务窗口或按 `Ctrl+C` 停止服务。
 
-已克隆仓库时，在没有未提交改动的情况下执行 `git fetch origin`、`git switch frontend`，再进入演示目录安装依赖和启动。
+已克隆仓库时，在工作区没有未提交改动的情况下，从仓库根目录更新：
+
+```powershell
+git fetch origin
+git switch frontend
+git pull --ff-only origin frontend
+```
+
+如果使用多个工作目录（Git worktree），直接进入 `frontend` 对应的目录执行最后一条命令。更新后进入演示目录，安装 `requirements.txt` 中的依赖并启动。
 
 前端没有 Node 构建步骤，直接维护 `frontend/` 中的三个文件即可。页面交互依赖本地接口，请通过上述地址访问。
 
@@ -103,6 +125,8 @@ agent-memory/
 现有检查共 **61 项**：接口与持久化 15 项、引擎规则 10 项、文字录入与前端更新集成 16 项、会话删除 20 项。检查使用临时数据库，不清空正在使用的演示数据；第一个脚本会更新 `docs/prototype-check-results.json`。
 
 若已安装 Node.js，可额外执行 `node --check frontend/app.js` 检查脚本语法。Node.js 仅用于此项检查，不是演示运行依赖。
+
+最近核验：**2026-10-23，Python 3.12.14，61 项检查全部通过，JavaScript 语法检查通过**。
 
 ## 接口概览
 
