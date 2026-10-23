@@ -32,7 +32,8 @@ check("格式是 2026-10-15T08:30:00Z", re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\
 print("建库")
 conn = open_db()
 names = {r[0] for r in conn.execute("select name from sqlite_master where type='table' and name not like 'sqlite_%'")}
-check("六张表都在（电影库在 redial.db，不在这里）", names == {"users","sessions","memories","memory_log","messages","processed_turns"})
+check("七张表都在（电影库在 redial.db，不在这里；turn_requests 为 v3.2 新增）",
+      names == {"users","sessions","memories","memory_log","messages","processed_turns","turn_requests"})
 from storage_memory.db import init_db
 init_db(conn); check("重复建表不报错", True)
 check("外键已打开", conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1)
