@@ -1,6 +1,7 @@
 import copy
 # 注意这里：因为我们把代码放在了 src/extractor 下，所以需要加上 src. 前缀
 from src.memory_extractor.llm_utils import call_llm
+import math
 
 MOVIELENS_GENRES = {"action", "adventure", "animation", "children", "comedy", "crime", "documentary", "drama",
                     "fantasy", "film-noir", "horror", "musical", "mystery", "romance", "sci-fi", "thriller", "war",
@@ -146,15 +147,13 @@ def extract_memories(
         current_message: str,
         recent_dialogue: list = None,
         max_attempts: int = 3,
-        llm_call_func=None  # 新增：允许注入 LLM 调用函数
+        llm_call_func=None
 ) -> dict:
     prompt = build_prompt(current_message, recent_dialogue)
 
-    # 如果没有注入，就用默认的 call_llm
     if llm_call_func is None:
         llm_call_func = call_llm
 
-    # 注入调用
     result = llm_call_func(prompt, system_prompt=SYSTEM_PROMPT, temperature=0.0, max_attempts=max_attempts)
 
     if not result["success"] or not result["parsed"]:
@@ -165,14 +164,18 @@ def extract_memories(
 
     parsed = result["parsed"]
 
-    # 【关键要求】强制覆盖 source_text，保证严格对应当前输入
-    parsed["source_text"] = current_message
-
+    # 【修复1】先检查类型，再覆盖 source_text，防止 list/str 抛出异常
     if not isinstance(parsed, dict):
         return {
             "status": "error", "source_text": current_message, "candidates": [],
             "current_request": None, "error_message": "大模型返回的内容不是字典"
         }
+
+    # 【修复3】深拷贝在覆盖 source_text 之前执行，保证 raw_parsed 的纯净性
+    raw_parsed = copy.deepcopy(parsed)
+
+    # 强制覆盖 source_text
+    parsed["source_text"] = current_message
 
     if "candidates" in parsed and not isinstance(parsed["candidates"], list):
         return {
@@ -180,22 +183,22 @@ def extract_memories(
             "current_request": None, "error_message": "candidates 不是列表"
         }
 
-    raw_parsed = copy.deepcopy(parsed)
-
     # ================= 物理修正补丁 =================
     candidates = parsed.get("candidates", [])
     valid_candidates = []
 
     for c in candidates:
-        # 【关键要求】静默丢弃非字典元素
         if not isinstance(c, dict):
             continue
 
+        # 【修复2】严格校验 certainty：排除 bool，排除越界，排除 NaN
+        cert = c.get("certainty")
+        # 如果不存在，或者不是纯数字 (且不是bool)，或者超出 0~1 范围，或者为 NaN
+        if not isinstance(cert, (int, float)) or isinstance(cert, bool) or not (0 <= cert <= 1) or math.isnan(cert):
+            c["certainty"] = 0.5  # 置信度存疑时，统一补中位数 0.5，避免无依据抬高
+
         if "strength" not in c or not c["strength"] or c["strength"] not in ["strong", "medium", "weak"]:
             c["strength"] = "medium"
-
-        if "certainty" not in c or not isinstance(c["certainty"], (int, float)):
-            c["certainty"] = 0.9
 
         if c.get("type") == "movie" and c.get("layer") != "event":
             c["layer"] = "event"
