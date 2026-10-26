@@ -9,10 +9,18 @@ API_KEY = os.environ.get("DEEPSEEK_API_KEY", "")
 API_URL = "https://api.deepseek.com/chat/completions"
 
 
-# 将参数名改为 max_attempts，默认设为 3，语义表示“总共尝试 3 次”
-def call_llm(prompt: str, system_prompt: str = None, temperature: float = 0.0, max_attempts: int = 3) -> dict:
+def call_llm(prompt: str, system_prompt: str = None, temperature: float = 0.0, max_attempts: int = 3,
+             post_func=None) -> dict:
+    """
+    通用 LLM 调用接口。
+    :param post_func: 允许注入底层的 HTTP POST 函数（用于④的安全传输或离线Mock）。默认使用 requests.post。
+    """
     if not API_KEY:
         return {"success": False, "content": None, "parsed": None, "error": "未配置 DEEPSEEK_API_KEY"}
+
+    # 如果没有注入，就用默认的 requests.post
+    if post_func is None:
+        post_func = requests.post
 
     headers = {
         "Authorization": f"Bearer {API_KEY}",
@@ -33,12 +41,11 @@ def call_llm(prompt: str, system_prompt: str = None, temperature: float = 0.0, m
 
     last_error = "Unknown error"
 
-    # 循环范围直接使用 max_attempts
     for attempt in range(max_attempts):
         try:
-            resp = requests.post(API_URL, headers=headers, data=json.dumps(data).encode('utf-8'), timeout=120)
+            # 使用注入的 post_func
+            resp = post_func(API_URL, headers=headers, data=json.dumps(data).encode('utf-8'), timeout=120)
 
-            # 【脱敏修改】不再打印 resp.text，只返回状态码
             if resp.status_code != 200:
                 last_error = f"HTTP Status {resp.status_code}"
                 continue
@@ -67,7 +74,6 @@ def call_llm(prompt: str, system_prompt: str = None, temperature: float = 0.0, m
             return {"success": True, "content": content, "parsed": parsed, "error": None}
 
         except Exception as e:
-            # 【脱敏修改】不打印具体异常信息，防止 URL/Headers 泄露
             last_error = f"请求异常: {type(e).__name__}"
             print(f"尝试 {attempt + 1}/{max_attempts} 失败: {last_error}")
             time.sleep(1)

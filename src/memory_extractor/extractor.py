@@ -134,11 +134,29 @@ def validate_candidate(parsed, source_text):
     return True, ""
 
 
-def extract_memories(user_id: int, session_id: int, current_message: str, recent_dialogue: list = None) -> dict:
-    prompt = build_prompt(current_message, recent_dialogue)
-    result = call_llm(prompt, system_prompt=SYSTEM_PROMPT, temperature=0.0)
+import copy
+from src.memory_extractor.llm_utils import call_llm
 
-    # 1. 捕获底层 API 失败
+
+# ... (SYSTEM_PROMPT, build_prompt, validate_candidate 保持不变) ...
+
+def extract_memories(
+        user_id: int,
+        session_id: int,
+        current_message: str,
+        recent_dialogue: list = None,
+        max_attempts: int = 3,
+        llm_call_func=None  # 新增：允许注入 LLM 调用函数
+) -> dict:
+    prompt = build_prompt(current_message, recent_dialogue)
+
+    # 如果没有注入，就用默认的 call_llm
+    if llm_call_func is None:
+        llm_call_func = call_llm
+
+    # 注入调用
+    result = llm_call_func(prompt, system_prompt=SYSTEM_PROMPT, temperature=0.0, max_attempts=max_attempts)
+
     if not result["success"] or not result["parsed"]:
         return {
             "status": "error", "source_text": current_message, "candidates": [],
@@ -147,7 +165,9 @@ def extract_memories(user_id: int, session_id: int, current_message: str, recent
 
     parsed = result["parsed"]
 
-    # 2. 【新增】防御性结构校验：确保大模型返回的是合法字典
+    # 【关键要求】强制覆盖 source_text，保证严格对应当前输入
+    parsed["source_text"] = current_message
+
     if not isinstance(parsed, dict):
         return {
             "status": "error", "source_text": current_message, "candidates": [],
@@ -162,24 +182,26 @@ def extract_memories(user_id: int, session_id: int, current_message: str, recent
 
     raw_parsed = copy.deepcopy(parsed)
 
-    # 3. 物理修正补丁（增加 strength 兜底与元素类型校验）
+    # ================= 物理修正补丁 =================
     candidates = parsed.get("candidates", [])
     valid_candidates = []
 
     for c in candidates:
-        # 防御性校验：确保每个元素是字典
+        # 【关键要求】静默丢弃非字典元素
         if not isinstance(c, dict):
             continue
 
-        # 【新增】补全必填字段 strength
-        if "strength" not in c or not c["strength"]:
+        if "strength" not in c or not c["strength"] or c["strength"] not in ["strong", "medium", "weak"]:
             c["strength"] = "medium"
+
+        if "certainty" not in c or not isinstance(c["certainty"], (int, float)):
+            c["certainty"] = 0.9
 
         if c.get("type") == "movie" and c.get("layer") != "event":
             c["layer"] = "event"
 
         if c.get("seen") == "yes":
-            ev = c.get("evidence", "").lower()
+            ev = str(c.get("evidence", "")).lower()
             if not any(w in ev for w in ["seen", "watched", "saw", "enjoyed", "liked the movie", "loved"]):
                 if "like" in ev or "love" in ev:
                     c["seen"] = "unknown"
@@ -190,8 +212,8 @@ def extract_memories(user_id: int, session_id: int, current_message: str, recent
         valid_candidates.append(c)
 
     parsed["candidates"] = valid_candidates
+    # =======================================================
 
-    # 4. 协议校验
     ok, err = validate_candidate(parsed, current_message)
     if not ok:
         return {
