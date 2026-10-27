@@ -8,6 +8,7 @@ from .config import AppConfig
 from .errors import install_error_handlers
 from .mock_dependencies import MOCK_DEPENDENCIES, DependencyFactories
 from .runtime import AppRuntime, RuntimeUnavailableError
+from .dependency_binding import RealDependencyFactories
 from .routes import router
 from .memory_routes import router as memory_router
 
@@ -32,7 +33,7 @@ class _GlobalCORSFastAPI(FastAPI):
 
 
 def create_app(config: AppConfig, *, movie_module=None,
-               dependencies: DependencyFactories = MOCK_DEPENDENCIES) -> FastAPI:
+               dependencies: DependencyFactories | RealDependencyFactories = MOCK_DEPENDENCIES) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app):
         app.state.runtime = None

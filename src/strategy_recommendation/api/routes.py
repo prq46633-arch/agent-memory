@@ -36,9 +36,7 @@ def post_chat(request: Request, payload: object = Body(...)) -> dict:
     runtime = _runtime(request)
     # Coordinator owns the user guard and response registration. No outer guard,
     # duplicate turn allocation, result reconstruction, retry or background task.
-    return runtime.run_sync(lambda resources: resources.coordinator.execute(
-        validated, storage=resources.storage, movies=resources.movies,
-        extractor=resources.extractor, recommender=resources.recommender))
+    return runtime.run_chat(validated)
 
 
 @router.get("/sessions/{sid}/messages")
