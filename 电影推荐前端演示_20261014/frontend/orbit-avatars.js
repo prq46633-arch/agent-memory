@@ -15,7 +15,7 @@ const orbitAvatars=(()=>{
   ];
   const selected=new Map();
   let account='demo',openingAccount,trigger,dialog;
-  const key=id=>'yingji-avatar-v1-'+id;
+  const key=id=>'yingji:'+ (id.startsWith('backend4:')?id:'demo:'+id)+':avatar';
   const find=id=>choices.find(a=>a.id===id);
   function current(id){
     if(!selected.has(id)){

@@ -3,7 +3,7 @@
 const orbitMotion=(()=>{
   const preference=matchMedia('(prefers-reduced-motion: reduce)');
   let enabled=true,lastPage=null;
-  try{enabled=localStorage.getItem('yingji-orbit-motion')!=='off'}catch{}
+  try{enabled=localStorage.getItem('yingji:'+(localStorage.getItem('yingji:mode')==='backend4'?'backend4':'demo')+':motion')!=='off'}catch{}
   const toggle=document.createElement('button');
   toggle.type='button';toggle.className='orbit-motion-toggle';
   const subbar=document.querySelector('.subbar');
@@ -19,7 +19,7 @@ const orbitMotion=(()=>{
     toggle.disabled=preference.matches;
     toggle.title=preference.matches?'已遵循系统的减少动态效果设置':'开启或暂停页面动态效果';
   }
-  toggle.addEventListener('click',()=>{enabled=!enabled;try{localStorage.setItem('yingji-orbit-motion',enabled?'on':'off')}catch{}sync()});
+  toggle.addEventListener('click',()=>{enabled=!enabled;try{localStorage.setItem('yingji:'+(localStorage.getItem('yingji:mode')==='backend4'?'backend4':'demo')+':motion',enabled?'on':'off')}catch{}sync()});
   preference.addEventListener('change',sync);
   const visibility=()=>document.body.classList.toggle('orbit-tab-hidden',document.hidden);
   document.addEventListener('visibilitychange',visibility);
