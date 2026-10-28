@@ -1,0 +1,69 @@
+{
+  "created_at": "2026-10-28T13:47:49.621Z",
+  "frontend": "http://127.0.0.1:8765",
+  "backend": "http://127.0.0.1:8000",
+  "network_interception": false,
+  "checks": [
+    {
+      "name": "8765 serves the current branch files byte-for-byte",
+      "status": "passed"
+    },
+    {
+      "name": "real demo HTTP health",
+      "status": "passed"
+    },
+    {
+      "name": "real demo session, chat, recommendation and stable request replay",
+      "status": "passed"
+    },
+    {
+      "name": "real demo memory pause/resume and cross-user ownership",
+      "status": "passed"
+    },
+    {
+      "name": "real demo text extraction preview and save",
+      "status": "passed"
+    },
+    {
+      "name": "real demo explicit memory/session deletion preserves saved facts",
+      "status": "passed"
+    },
+    {
+      "name": "real browser demo chat, movie cards, posters and watch list",
+      "status": "passed"
+    },
+    {
+      "name": "real browser demo avatar saving and motion preference",
+      "status": "passed"
+    },
+    {
+      "name": "real browser backend4 user identity and mode isolation",
+      "status": "passed"
+    },
+    {
+      "name": "real browser backend4 avatar saves without demo-only callbacks",
+      "status": "passed"
+    },
+    {
+      "name": "real browser responsive layout and return to demo state",
+      "status": "passed"
+    },
+    {
+      "name": "no browser JavaScript errors in actual pages",
+      "status": "passed"
+    }
+  ],
+  "backend_business_status": "available_not_yet_tested",
+  "backend_health": {
+    "status": 200,
+    "data": {
+      "status": "ok",
+      "dependency_mode": "mock"
+    }
+  },
+  "browser_errors": [],
+  "passed": 12,
+  "failed": 0,
+  "blocked": 0,
+  "result": "frontend_checks_passed"
+}

@@ -14,7 +14,7 @@ const orbitAvatars=(()=>{
     {id:'sprout',name:'芽芽',role:'让好奇心慢慢发芽'}
   ];
   const selected=new Map();
-  let account='demo',openingAccount,trigger,dialog;
+  let account='demo',openingAccount,trigger,dialog,notify;
   const key=id=>'yingji:'+ (id.startsWith('backend4:')?id:'demo:'+id)+':avatar';
   const find=id=>choices.find(a=>a.id===id);
   function current(id){
@@ -57,15 +57,16 @@ const orbitAvatars=(()=>{
       if(!c||openingAccount!==account){dialog.close();return}
       let stored=true;try{localStorage.setItem(key(account),c.id)}catch{stored=false}
       selected.set(account,c.id);paint();dialog.close();
-      toast(stored?`已换上「${c.name}」，下次见面还是这个形象。`:'头像已更新；浏览器未允许保存，刷新后可能恢复。');
+      notify(stored?`已换上「${c.name}」，下次见面还是这个形象。`:'头像已更新；浏览器未允许保存，刷新后可能恢复。');
     };
     dialog.showModal();
     const chosen=dialog.querySelector('input:checked');
     chosen.focus({preventScroll:true});
     chosen.closest('.avatar-option').scrollIntoView({block:'nearest'});
   }
-  function decorate(id){
+  function decorate(id,onNotify){
     account=id;
+    notify=onNotify||((message)=>{if(typeof toast==='function')toast(message);});
     if(!trigger){
       trigger=document.createElement('button');trigger.type='button';trigger.className='orbit-avatar-trigger';trigger.setAttribute('aria-haspopup','dialog');trigger.setAttribute('aria-controls','avatar-picker');
       document.querySelector('.top-actions').prepend(trigger);trigger.onclick=open;

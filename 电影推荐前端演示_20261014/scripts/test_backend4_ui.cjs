@@ -125,6 +125,7 @@ async function manualReplay(page){await page.click('[data-b4="retry"]');await pa
     await page.selectOption('#backend-session','72');await idle(page);assert.equal(await page.locator('#backend-message').isDisabled(),true);assert.ok((await page.locator('#messages').innerText()).includes('旧卡片'));
   });
   await scenario('backend4 responsive sizes and reduced-motion control remain usable',async()=>{
+    await page.click('.orbit-avatar-trigger');await page.click('.avatar-option:has(input[value="cat"])');await page.click('.avatar-form button[type="submit"]');await page.locator('#avatar-picker').waitFor({state:'hidden'});assert.ok((await page.locator('#backend-notice').innerText()).includes('星喵'));
     for(const viewport of [{width:1440,height:900},{width:375,height:812},{width:812,height:375}]){await page.setViewportSize(viewport);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'backend overflow '+viewport.width);}
     await page.emulateMedia({reducedMotion:'reduce'});await page.waitForFunction(()=>document.body.dataset.motion==='off');
     if(process.env.UI_SCREENSHOT_DIR){fs.mkdirSync(process.env.UI_SCREENSHOT_DIR,{recursive:true});await page.setViewportSize({width:1280,height:900});await page.screenshot({path:path.join(process.env.UI_SCREENSHOT_DIR,'backend4-handoff.png'),fullPage:true});}
