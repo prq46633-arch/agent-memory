@@ -389,6 +389,8 @@ dialog .reason-caption { font-size:11px; }
 .backend-status{margin:12px 0}.backend-status dd{overflow-wrap:anywhere;margin:0 0 8px}.backend-status dt{font-weight:600}
 #backend-chat{display:grid;gap:12px}#backend-message{min-height:100px;padding:12px;border-radius:12px}
 #backend-edit{display:grid;gap:16px}body[data-mode="backend4"] button:disabled{opacity:.55;cursor:not-allowed}
+.backend-page pre,#modal pre{white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%;min-width:0}
+.backend-receipts summary,.backend-status summary{cursor:pointer;overflow-wrap:anywhere}
 body[data-mode] .topbar{flex-wrap:wrap;height:auto;min-height:94px;padding-block:12px}
 body[data-mode] .top-actions{flex-wrap:wrap;max-width:100%;min-width:0}
 @media(max-width:700px){.mode-picker{font-size:12px}.backend-controls{margin:8px}.backend-page{padding:12px}.backend-controls form{width:100%}}
