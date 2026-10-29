@@ -25,7 +25,7 @@
     if(typeof saved.search==='string')memorySearch=saved.search;
   }
   function filters(){return {status:memoryStatus,...(memoryLayer==='all'?{}:{layer:memoryLayer}),...(memoryAbout==='all'?{}:{about:memoryAbout})};}
-  function saveMemoryView(){journal?.set('memory-view',{status:memoryStatus,layer:memoryLayer,about:memoryAbout,sort:memorySort,search:memorySearch});}
+  function saveMemoryView(){try{journal?.set('memory-view',{status:memoryStatus,layer:memoryLayer,about:memoryAbout,sort:memorySort,search:memorySearch});}catch{report('Memory filters could not be saved. They still apply until you reload.');}}
   function rememberOperation(result){
     try{journal.set('memory-activity',[...journal.get('memory-activity',[]),{observed_at:new Date().toISOString(),result}].slice(-60));}
     catch{activityWarning='The operation was confirmed, but its local receipt could not be saved. Review current memory values and browser storage.';}
@@ -34,7 +34,8 @@
     const entries=journal?.entries()||[],index=journal?.get('ack-index',[])||[];
     return {chat:index.map(id=>journal.get('result:'+id)).filter(Boolean),mutations:journal?.get('memory-activity',[])||[],ends:entries.filter(([k])=>/^ended:\d+$/.test(k)).map(([,v])=>v),pending:journal?.unresolved()||[],warning:activityWarning};
   }
-  function openActivity(){showDialog(BackendPresentation.activity(activityData()));}
+  function requireUser(){if(!uid||!journal)throw new ApiError(400,'invalid_user_id','Connect a backend4 user first.');}
+  function openActivity(){requireUser();showDialog(BackendPresentation.activity(activityData()));}
   async function inspectSession(){
     if(!uid||!sid)return;
     const token=epoch,selected=sid,result=await api.session(uid,sid);if(token!==epoch||selected!==sid)return;
@@ -181,7 +182,7 @@
     if(e.target.id==='backend-session')task(()=>selectSession(e.target.value));
     if(['backend-memory-status','backend-memory-layer','backend-memory-about'].includes(e.target.id)){if(e.target.id==='backend-memory-status')memoryStatus=e.target.value;if(e.target.id==='backend-memory-layer')memoryLayer=e.target.value;if(e.target.id==='backend-memory-about')memoryAbout=e.target.value;memories=[];saveMemoryView();task(()=>load({list:false,memoriesOnly:true}));}if(e.target.id==='backend-memory-sort'){memorySort=e.target.value;saveMemoryView();render();}
   });
-  document.addEventListener('input',e=>{if(e.target.id==='backend-memory-search'){memorySearch=e.target.value;saveMemoryView();render();$('#backend-memory-search').focus();return;}if(e.target.id==='backend-message'){draft=e.target.value;try{journal?.set('draft:'+sid,draft);}catch{report('Draft could not be saved. Check browser storage; the request is saved before sending.');}}if(e.target.id==='session-search')document.querySelectorAll('#session-list .session-row').forEach(row=>{row.hidden=!row.dataset.title.includes(e.target.value);});});
+  document.addEventListener('input',e=>{if(e.target.id==='backend-memory-search'){const start=e.target.selectionStart,end=e.target.selectionEnd;memorySearch=e.target.value;saveMemoryView();render();$('#backend-memory-search').focus();$('#backend-memory-search').setSelectionRange(start,end);return;}if(e.target.id==='backend-message'){draft=e.target.value;try{journal?.set('draft:'+sid,draft);}catch{report('Draft could not be saved. Check browser storage; the request is saved before sending.');}}if(e.target.id==='session-search')document.querySelectorAll('#session-list .session-row').forEach(row=>{row.hidden=!row.dataset.title.includes(e.target.value);});});
   document.addEventListener('keydown',e=>{if(e.target.id==='backend-message'&&e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();draft=e.target.value;if(draft.trim())task(()=>write(()=>send()));}});
   document.addEventListener('click',e=>{
     const b=e.target.closest('button');if(!b||b.disabled)return;
@@ -202,9 +203,9 @@
       sessions:()=>{$('#modal').close();$('#history').showModal();},memories:()=>{$('#modal').close();page='memory';render();},
       'refresh-memories':()=>load({list:false,memoriesOnly:true}),
       'reset-filters':async()=>{memoryStatus='active';memoryLayer='all';memoryAbout='all';memorySearch='';memorySort='confidence';memories=[];saveMemoryView();await load({list:false,memoriesOnly:true});},
-      'export-memories':()=>download('yingji-memories-'+uid+'.json',{format:'yingji-memory-snapshot-v1',origin:api.origin,user_id:uid,exported_at:new Date().toISOString(),filters:filters(),search:memorySearch,sort:memorySort,memories:BackendPresentation.filteredMemories(memories,memorySearch,memorySort)}),
-      'export-activity':()=>download('yingji-activity-'+uid+'.json',{format:'yingji-local-activity-v1',origin:api.origin,user_id:uid,exported_at:new Date().toISOString(),...activityData()}),
-      new:()=>write(newSession),'new-composer':()=>write(newSession),end:()=>write(async()=>{await endCurrent();await load();}),check:()=>load({forceHealth:true}),retry:retryDialog,'confirm-retry':()=>write(async()=>{$('#modal').close();await send(true);}),more:async()=>{const box=$('#messages'),oldHeight=box.scrollHeight,oldTop=box.scrollTop;history.more();await load({list:false,historyOnly:true});$('#messages').scrollTop=$('#messages').scrollHeight-oldHeight+oldTop;},'export-pending':()=>download('yingji-pending-'+uid+'.json',journal.recovery()),'export-history':async()=>{const selected=sid,result=await api.messages(uid,selected);download('yingji-history-'+uid+'-'+selected+'.json',{origin:api.origin,user_id:uid,session_id:selected,...result});}};
+      'export-memories':()=>{requireUser();return download('yingji-memories-'+uid+'.json',{format:'yingji-memory-snapshot-v1',origin:api.origin,user_id:uid,exported_at:new Date().toISOString(),filters:filters(),search:memorySearch,sort:memorySort,memories:BackendPresentation.filteredMemories(memories,memorySearch,memorySort)});},
+      'export-activity':()=>{requireUser();return download('yingji-activity-'+uid+'.json',{format:'yingji-local-activity-v1',origin:api.origin,user_id:uid,exported_at:new Date().toISOString(),...activityData()});},
+      new:()=>write(newSession),'new-composer':()=>write(newSession),end:()=>write(async()=>{await endCurrent();await load();}),check:()=>load({forceHealth:true}),retry:retryDialog,'confirm-retry':()=>write(async()=>{$('#modal').close();await send(true);}),more:async()=>{const box=$('#messages'),oldHeight=box.scrollHeight,oldTop=box.scrollTop;history.more();await load({list:false,historyOnly:true});$('#messages').scrollTop=$('#messages').scrollHeight-oldHeight+oldTop;},'export-pending':()=>{requireUser();return download('yingji-pending-'+uid+'.json',journal.recovery());},'export-history':async()=>{const selected=sid,result=await api.messages(uid,selected);download('yingji-history-'+uid+'-'+selected+'.json',{origin:api.origin,user_id:uid,session_id:selected,...result});}};
     if(actions[b.dataset.b4])task(actions[b.dataset.b4]);
   });
   document.addEventListener('submit',e=>{

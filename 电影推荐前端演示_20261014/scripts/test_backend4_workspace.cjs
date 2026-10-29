@@ -22,6 +22,8 @@ function seed(x){
    await page.click('[data-strategy4="all"]');assert.equal(await page.inputValue('#backend-strategy'),'all');
    await page.click('[data-page="memory"]');await page.click('[data-b4="lifecycle"]');assert.equal(await page.locator('.backend-layer-map li').count(),3);
    await closeDialog(page);assert.equal(x.calls.length,before);assert.equal(writes(x).length,0);
+   await page.evaluate(()=>localStorage.removeItem('yingji:backend4:'+encodeURIComponent('http://127.0.0.1:8000')+':user'));await page.reload();await page.locator('[data-b4="capabilities"]:enabled').waitFor();
+   await page.click('[data-b4="capabilities"]');await page.click('#modal [data-b4="activity"]');await page.locator('#backend-modal-error').waitFor();assert.ok((await page.locator('#backend-modal-error').innerText()).includes('Connect a backend4 user first'));assert.equal(writes(x).length,0);
   });
   await scenario('combined status/layer/about filters reach HTTP and persist; search/sort stay local',async x=>{
    seed(x);const {page}=x;await page.click('[data-page="memory"]');await page.click('[data-b4="refresh-memories"]');await idle(page);
@@ -30,7 +32,7 @@ function seed(x){
    await page.selectOption('#backend-memory-about','self');await idle(page);assert.equal(await page.locator('[data-memory-card]').count(),1);
    const query=new URLSearchParams(x.calls.at(-1).search);assert.equal(query.get('status'),'all');assert.equal(query.get('layer'),'long');assert.equal(query.get('about'),'self');
    const before=x.calls.length;await page.fill('#backend-memory-search','not-a-match');assert.equal(await page.locator('[data-memory-card]').count(),0);
-   await page.fill('#backend-memory-search','sci-fi');await page.selectOption('#backend-memory-sort','subject');assert.equal(x.calls.length,before);
+   await page.fill('#backend-memory-search','sci-fi');await page.locator('#backend-memory-search').press('Home');await page.locator('#backend-memory-search').press('x');await page.locator('#backend-memory-search').press('Delete');assert.equal(await page.inputValue('#backend-memory-search'),'xci-fi');await page.fill('#backend-memory-search','sci-fi');await page.selectOption('#backend-memory-sort','subject');assert.equal(x.calls.length,before);
    await page.reload();await idle(page);await page.click('[data-page="memory"]');assert.equal(await page.inputValue('#backend-memory-layer'),'long');assert.equal(await page.inputValue('#backend-memory-about'),'self');assert.equal(await page.inputValue('#backend-memory-search'),'sci-fi');
    await page.click('[data-b4="reset-filters"]');await idle(page);assert.equal(await page.locator('[data-memory-card]').count(),2);assert.equal(writes(x).length,0);
   });
@@ -85,7 +87,9 @@ function seed(x){
   await scenario('local activity quota failure does not repeat or hide a confirmed memory edit',async x=>{
    await x.page.evaluate(()=>{const saved=Storage.prototype.setItem;Storage.prototype.setItem=function(key,value){if(key.endsWith(':memory-activity'))throw new DOMException('quota','QuotaExceededError');return saved.call(this,key,value);};});
    await x.page.click('[data-page="memory"]');await x.page.click('[data-edit4="3"]');await x.page.fill('[name="confidence"]','0.82');await x.page.click('#backend-edit button');await modal(x.page).waitFor({state:'hidden'});await idle(x.page);
-   assert.equal(x.s.memories[0].confidence,.82);await x.page.click('[data-b4="activity"]');assert.ok((await modal(x.page).innerText()).includes('operation was confirmed'));assert.equal(writes(x).length,1);
+   assert.equal(x.s.memories[0].confidence,.82);await x.page.click('[data-b4="activity"]');assert.ok((await modal(x.page).innerText()).includes('operation was confirmed'));assert.equal(writes(x).length,1);await closeDialog(x.page);
+   await x.page.evaluate(()=>{const saved=Storage.prototype.setItem;Storage.prototype.setItem=function(key,value){if(key.endsWith(':memory-view'))throw new DOMException('quota','QuotaExceededError');return saved.call(this,key,value);};});
+   await x.page.fill('#backend-memory-search','fixture');assert.equal(await x.page.locator('[data-memory-card]').count(),1);assert.ok((await x.page.locator('#backend-notice').innerText()).includes('filters could not be saved'));
   });
   await scenario('new controls and dialogs fit mobile/tablet/desktop and preserve mode isolation',async x=>{
    await x.page.click('[data-page="memory"]');
