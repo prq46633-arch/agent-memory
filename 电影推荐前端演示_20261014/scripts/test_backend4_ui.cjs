@@ -62,15 +62,15 @@ async function harness(browser,{uid=15002,existing=false,healthMode='mock'}={}){
     }
     if(p.startsWith('/api/v1/users/')){
       const user=Number(p.split('/')[4]);if(!s.users.has(user))return error('user_not_found',404);
-      const status=url.searchParams.get('status')||'active';return json({memories:s.memories.filter(m=>m.user_id===user&&(status==='all'||m.status===status))});
+      if(s.failMemories)return error('service_unavailable',503);const status=url.searchParams.get('status')||'active',layer=url.searchParams.get('layer'),about=url.searchParams.get('about');assert.ok([...url.searchParams.keys()].every(k=>['status','layer','about'].includes(k)));return json({memories:s.memories.filter(m=>m.user_id===user&&(status==='all'||m.status===status)&&(!layer||m.layer===layer)&&(!about||m.about===about))});
     }
-    if(p==='/api/v1/memories/3'){
-      const m=s.memories[0];if(method==='PATCH'){
+    if(/^\/api\/v1\/memories\/\d+$/.test(p)){
+      const m=s.memories.find(m=>m.memory_id===Number(p.split('/').at(-1)));if(!m)return error('memory_not_found',404);if(method==='PATCH'){
         assert.deepEqual(Object.keys(b).sort(),['fields','reason','user_id']);assert.ok(Object.keys(b.fields).every(k=>['sentiment','seen','layer','confidence'].includes(k)));
         const before={},after={};for(const [k,v] of Object.entries(b.fields))if(m[k]!==v){before[k]=m[k];after[k]=v;}
-        Object.assign(m,b.fields);return json({memory:m,change:Object.keys(before).length?f.log({before,after}):null});
+        Object.assign(m,b.fields);return json({memory:m,change:Object.keys(before).length?f.log({memory_id:m.memory_id,before,after,reason:b.reason}):null});
       }
-      assert.equal(b,null);assert.equal(queryUser,uid);const repeated=m.status==='deleted';m.status='deleted';return json({memory:m,change:repeated?null:f.log({op:'delete',before:{status:'active'},after:{status:'deleted'}})});
+      assert.equal(b,null);assert.equal(queryUser,uid);const previous=m.status,repeated=previous==='deleted';m.status='deleted';return json({memory:m,change:repeated?null:f.log({memory_id:m.memory_id,reason:url.searchParams.get('reason')||'User delete',op:'delete',before:{status:previous},after:{status:'deleted'}})});
     }
     throw Error('Unexpected contract-double route '+method+' '+p);
   });
@@ -81,7 +81,8 @@ const chatCalls=h=>h.calls.filter(c=>c.p==='/api/v1/chat');
 async function send(page,text){await page.fill('#backend-message',text);await page.click('#backend-chat button');}
 async function idle(page){await page.locator('[data-b4="new"]:enabled').waitFor();}
 async function manualReplay(page){await page.click('[data-b4="retry"]');await page.locator('[data-b4="confirm-retry"]').waitFor();await page.click('[data-b4="confirm-retry"]');}
-(async()=>{
+module.exports={harness,send,idle};
+if(require.main===module)(async()=>{
  const browser=await chromium.launch({headless:true,...(process.env.BROWSER_CHANNEL?{channel:process.env.BROWSER_CHANNEL}:{})});
  try{
   const h=await harness(browser),{page,s,calls}=h;
