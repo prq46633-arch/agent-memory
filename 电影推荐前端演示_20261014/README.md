@@ -2,7 +2,7 @@
 
 此目录是仓库 `frontend` 分支的可运行演示入口，包含原生前端、配套 FastAPI 服务、SQLite 存储和检查脚本，可以独立创建环境运行。演示使用 12 部虚构电影和 6 种类型，通过本地规则处理推荐与记忆，无需模型密钥。项目总览、分支说明与接口概览见[仓库 README](../README.md)。
 
-2026-10-29：demo 与 backend4 已共用太空主题的对话、推荐与记忆页面。backend4 默认连接本机8000 Mock，支持 No / All / Selective；连接设置可单独连接8002真实依赖服务。不同地址、模式和用户分别保存请求、会话及头像状态。详情见 [本轮实现与测试报告](docs/unified-runtime-report-20261029.md) 和 [DeepSeek 本地接入及评估步骤](docs/deepseek-local-runbook.md)。真实模型在线效果尚未验证，目前缺少本机有效密钥。
+2026-10-29：demo 与 backend4 已共用太空主题的对话、推荐与记忆页面。backend4 默认连接本机8000 Mock，支持 No / All / Selective；连接设置可单独连接8002真实依赖服务。不同地址、模式和用户分别保存请求、会话及头像状态。详情见 [本轮实现与测试报告](docs/unified-runtime-report-20261029.md) 和 [DeepSeek 本地接入及评估步骤](docs/deepseek-local-runbook.md)。后续已修复本机凭据格式，DeepSeek在线小样本6/6、实际浏览器9/9通过；范围与质量限制见 [在线接入记录](docs/deepseek-online-report-20261029.md)。
 
 两种模式的聊天未决请求均可刷新恢复、查看历史核对及导出材料，不会自动换ID重发。历史默认最近20轮，可逐步载入至200轮，完整记录另行导出。demo 保留原有片库、观影清单、记忆录入、头像和动效；backend4 中缺少的能力会明确禁用。
 
