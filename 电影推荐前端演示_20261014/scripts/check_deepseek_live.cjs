@@ -23,8 +23,8 @@ async function idle(){await page.locator('[data-b4="new"]:enabled').waitFor();}
   page.on('request',r=>{if(r.url()===origin+'/api/v1/chat'&&r.method()==='POST'){report.chat_requests.push(r.postDataJSON());save();}});
   await page.goto(front);await idle();
   await check('actual browser reads ended real history, unknown execution states and real memory',async()=>{
-   assert.ok((await page.locator('.subbar').innerText()).includes('真实依赖模式'));assert.equal(await page.locator('#backend-message').isDisabled(),true);assert.equal(await page.locator('.recommend-panel .feature-card').count(),3);
-   await page.locator('.backend-status > summary').first().click();assert.ok((await page.locator('#messages').innerText()).includes('执行状态：未知'));
+   assert.ok((await page.locator('.subbar').innerText()).includes('Real dependencies'));assert.equal(await page.locator('#backend-message').isDisabled(),true);assert.equal(await page.locator('.recommend-panel .feature-card').count(),3);
+   await page.locator('.backend-status > summary').first().click();assert.ok((await page.locator('#messages').innerText()).includes('Execution status: Unknown'));
   });
   await check('new session gets a fresh backend ID and independent creation request',async()=>{
    await page.click('[data-b4="new"]');await page.locator('#backend-message:enabled').waitFor();sid=Number(await page.locator('#backend-session').inputValue());assert.notEqual(sid,baseline.response.session_id);assert.ok(Number.isSafeInteger(sid)&&sid>0);report.session_id=sid;
@@ -46,7 +46,7 @@ async function idle(){await page.locator('[data-b4="new"]:enabled').waitFor();}
   });
   await check('mode switch preserves demo library and restores isolated real session',async()=>{
    await page.selectOption('#mode-select','demo');await page.locator('#message-input').waitFor();await page.click('[data-page="library"]');assert.equal(await page.locator('.feature-card').count(),12);
-   await page.selectOption('#mode-select','backend4');await idle();assert.equal(Number(await page.locator('#backend-session').inputValue()),sid);assert.equal(await page.locator('[data-receipt]').count(),3);assert.ok((await page.locator('.subbar').innerText()).includes('真实依赖模式'));
+   await page.selectOption('#mode-select','backend4');await idle();assert.equal(Number(await page.locator('#backend-session').inputValue()),sid);assert.equal(await page.locator('[data-receipt]').count(),3);assert.ok((await page.locator('.subbar').innerText()).includes('Real dependencies'));
   });
   await check('ending real session retains history and no browser JavaScript errors',async()=>{
    await page.click('[data-b4="end"]');await idle();assert.equal(await page.locator('#backend-message').isDisabled(),true);assert.equal((await api.messages(uid,sid)).messages.length,6);assert.deepEqual(report.page_errors,[]);

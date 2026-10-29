@@ -91,28 +91,28 @@ async function manualReplay(page){await page.click('[data-b4="retry"]');await pa
   await scenario('no/all/selective in one real returned session, untrimmed message preserved',async()=>{
     for(const strategy of ['no','all','selective']){await page.selectOption('#backend-strategy',strategy);await send(page,' 电影 '+strategy+' \n');await page.locator('#backend-message:enabled').waitFor();}
     assert.deepEqual(chatCalls(h).map(c=>c.b.strategy),['no','all','selective']);assert.ok(chatCalls(h).every(c=>c.b.session_id===72&&c.b.message.startsWith(' ')));
-    assert.equal(await page.locator('#messages [data-history-turn]').count(),6);assert.equal(await page.locator('[data-receipt]').count(),3);assert.ok((await page.locator('#messages').innerText()).includes('执行状态：未知'));
+    assert.equal(await page.locator('#messages [data-history-turn]').count(),6);assert.equal(await page.locator('[data-receipt]').count(),3);assert.ok((await page.locator('#messages').innerText()).includes('Execution status: Unknown'));
   });
   await scenario('partial_success stays a local receipt across refresh; history remains unknown',async()=>{
     s.chatMode='partial';await send(page,'部分成功');await page.locator('#backend-message:enabled').waitFor();
     await page.reload();await page.locator('#backend-message:enabled').waitFor();await page.locator('.backend-receipts > summary').click();const r=page.locator('[data-receipt]').last();assert.ok((await r.innerText()).includes('partial_success'));await r.locator('summary').click();assert.ok((await r.innerText()).includes('memory_usage'));assert.equal(await page.locator('#messages .memory-card').count(),4);
-    assert.ok(!(await page.locator('#messages').innerText()).includes('执行状态：success'));
+    assert.ok(!(await page.locator('#messages').innerText()).includes('Execution status: success'));
   });
   await scenario('lost completed reply: GET history never clears pending, manual POST uses exact original body',async()=>{
     s.chatMode='network-after';await send(page,'未确认请求');await page.locator('[data-b4="retry"]:enabled').waitFor();const original=chatCalls(h).at(-1).b;
-    await page.selectOption('#backend-strategy','no');await page.reload();await page.locator('[data-b4="retry"]:enabled').waitFor();assert.ok((await page.locator('section.backend-warning').innerText()).includes('原策略 selective'));
+    await page.selectOption('#backend-strategy','no');await page.reload();await page.locator('[data-b4="retry"]:enabled').waitFor();assert.ok((await page.locator('section.backend-warning').innerText()).includes('Original strategy selective'));
     const count=chatCalls(h).length;await page.click('[data-b4="check"]');await idle(page);assert.equal(chatCalls(h).length,count);assert.equal(await page.locator('#backend-message').isDisabled(),true);
-    await page.click('[data-b4="retry"]');assert.equal(chatCalls(h).length,count);assert.ok((await page.locator('#modal').innerText()).includes('不是只读查询'));await page.click('[data-b4="confirm-retry"]');await page.locator('#backend-message:enabled').waitFor();assert.deepEqual(chatCalls(h).at(-1).b,original);assert.equal(s.sessions.find(x=>x.session_id===72).turn_count,5);
+    await page.click('[data-b4="retry"]');assert.equal(chatCalls(h).length,count);assert.ok((await page.locator('#modal').innerText()).includes('not a read-only check'));await page.click('[data-b4="confirm-retry"]');await page.locator('#backend-message:enabled').waitFor();assert.deepEqual(chatCalls(h).at(-1).b,original);assert.equal(s.sessions.find(x=>x.session_id===72).turn_count,5);
   });
   await scenario('legacy cards and missing/invalid snapshots are not invented as empty lists',async()=>{
     const rows=s.history.get(72);rows.push(f.history({message_id:s.messageId++,turn_id:6,text:'旧卡片',snapshot_status:'legacy',recommendations:[{movie_id:9,reason:'旧理由',used_memory_ids:[]}]}),f.history({message_id:s.messageId++,turn_id:7,text:'损坏快照',snapshot_status:'invalid',recommendations:null}),f.history({message_id:s.messageId++,turn_id:8,text:'合法空推荐',recommendations:[]}));
-    await page.click('#backend-refresh');await idle(page);for(const turn of [6,7,8])await page.locator(`[data-history-turn="${turn}"] .backend-round > summary`).click();assert.ok((await page.locator('#messages').innerText()).includes('电影 ID 9'));assert.ok((await page.locator('#messages').innerText()).includes('不能当作空推荐'));assert.ok((await page.locator('#messages').innerText()).includes('本轮推荐列表为空'));
+    await page.click('#backend-refresh');await idle(page);for(const turn of [6,7,8])await page.locator(`[data-history-turn="${turn}"] .backend-round > summary`).click();assert.ok((await page.locator('#messages').innerText()).includes('Film ID 9'));assert.ok((await page.locator('#messages').innerText()).includes('cannot be treated as an empty result'));assert.ok((await page.locator('#messages').innerText()).includes('This turn has no recommendations.'));
   });
   await scenario('four-field edit, null change, soft delete and deleted status filter',async()=>{
     await page.click('[data-page="memory"]');await page.click('[data-edit4="3"]');await page.selectOption('[name="sentiment"]','like');await page.selectOption('[name="seen"]','yes');await page.fill('[name="confidence"]','0.8');await page.selectOption('[name="layer"]','long');await page.click('#backend-edit button');await page.locator('#backend-modal-error').waitFor();assert.ok((await page.locator('#backend-modal-error').innerText()).includes('event'));assert.equal(s.memories[0].seen,'no');await page.selectOption('[name="layer"]','event');await page.click('#backend-edit button');await page.locator('#modal').waitFor({state:'hidden'});await idle(page);assert.equal(s.memories[0].seen,'yes');
-    await page.click('[data-edit4="3"]');await page.click('#backend-edit button');await page.locator('#modal').waitFor({state:'hidden'});await idle(page);assert.ok((await page.locator('#backend-memory-change').innerText()).includes('无新增日志'));
+    await page.click('[data-edit4="3"]');await page.click('#backend-edit button');await page.locator('#modal').waitFor({state:'hidden'});await idle(page);assert.ok((await page.locator('#backend-memory-change').innerText()).includes('no new log entry'));
     const originalHistory=JSON.stringify(s.history.get(72));await page.click('[data-remove4="3"]');await page.click('[data-delete4="3"]');await page.locator('#modal').waitFor({state:'hidden'});await idle(page);assert.equal(s.memories[0].status,'deleted');assert.equal(JSON.stringify(s.history.get(72)),originalHistory);assert.equal(await page.locator('[data-edit4]').count(),0);
-    await page.selectOption('#backend-memory-status','deleted');await idle(page);assert.ok((await page.locator('.memory-grid').innerText()).includes('已软删除'));assert.equal(await page.locator('.statistics .stat').count(),4);
+    await page.selectOption('#backend-memory-status','deleted');await idle(page);assert.ok((await page.locator('.memory-grid').innerText()).includes('Soft-deleted'));assert.equal(await page.locator('.statistics .stat').count(),4);
   });
   await scenario('503 end failure prevents creation and retains original sid',async()=>{
     await page.click('[data-page="chat"]');s.failEnd=true;const count=calls.filter(c=>c.p==='/api/v1/sessions'&&c.method==='POST').length;await page.click('[data-b4="new"]');await idle(page);assert.equal(calls.filter(c=>c.p==='/api/v1/sessions'&&c.method==='POST').length,count);assert.equal(await page.locator('#backend-session').inputValue(),'72');
@@ -125,7 +125,7 @@ async function manualReplay(page){await page.click('[data-b4="retry"]');await pa
     await page.selectOption('#backend-session','72');await idle(page);assert.equal(await page.locator('#backend-message').isDisabled(),true);assert.ok((await page.locator('#messages').innerText()).includes('旧卡片'));
   });
   await scenario('backend4 responsive sizes and reduced-motion control remain usable',async()=>{
-    await page.click('.orbit-avatar-trigger');await page.click('.avatar-option:has(input[value="cat"])');await page.click('.avatar-form button[type="submit"]');await page.locator('#avatar-picker').waitFor({state:'hidden'});assert.ok((await page.locator('#backend-notice').innerText()).includes('星喵'));
+    await page.click('.orbit-avatar-trigger');await page.click('.avatar-option:has(input[value="cat"])');await page.click('.avatar-form button[type="submit"]');await page.locator('#avatar-picker').waitFor({state:'hidden'});assert.ok((await page.locator('#backend-notice').innerText()).includes('Astro Cat'));
     for(const viewport of [{width:1440,height:900},{width:375,height:812},{width:812,height:375}]){await page.setViewportSize(viewport);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'backend overflow '+viewport.width);}
     await page.emulateMedia({reducedMotion:'reduce'});await page.waitForFunction(()=>document.body.dataset.motion==='off');
     if(process.env.UI_SCREENSHOT_DIR){fs.mkdirSync(process.env.UI_SCREENSHOT_DIR,{recursive:true});await page.setViewportSize({width:1280,height:900});await page.screenshot({path:path.join(process.env.UI_SCREENSHOT_DIR,'backend4-handoff.png'),fullPage:true});}
@@ -152,8 +152,8 @@ async function manualReplay(page){await page.click('[data-b4="retry"]');await pa
     });
   }
   await scenario('health real permits explicit writes; unknown disables writes',async()=>{
-    const x=await harness(browser,{existing:true});x.s.mode='real';await x.page.click('#backend-refresh');await x.page.waitForFunction(()=>document.querySelector('.subbar').textContent.includes('真实依赖模式'));assert.equal(await x.page.locator('#backend-message').isDisabled(),false);
-    x.s.healthFail=true;await x.page.click('#backend-refresh');await x.page.waitForFunction(()=>document.querySelector('.subbar').textContent.includes('未知'));assert.equal(await x.page.locator('[data-b4="new"]').isDisabled(),true);
+    const x=await harness(browser,{existing:true});x.s.mode='real';await x.page.click('#backend-refresh');await x.page.waitForFunction(()=>document.querySelector('.subbar').textContent.includes('Real dependencies'));assert.equal(await x.page.locator('#backend-message').isDisabled(),false);
+    x.s.healthFail=true;await x.page.click('#backend-refresh');await x.page.waitForFunction(()=>document.querySelector('.subbar').textContent.includes('Unknown'));assert.equal(await x.page.locator('[data-b4="new"]').isDisabled(),true);
     x.s.healthFail=false;x.s.mode='mock';await x.page.click('#backend-refresh');await x.page.locator('#backend-message:enabled').waitFor();assert.equal(chatCalls(x).length,0);await x.close();
   });
   await scenario('late response from previous user cannot overwrite the newly selected user',async()=>{
@@ -165,14 +165,14 @@ async function manualReplay(page){await page.click('[data-b4="retry"]');await pa
   await scenario('late backend reply cannot overwrite demo; demo library/poster/watch/avatar/motion survive',async()=>{
     const x=await harness(browser,{existing:true});x.s.chatMode='hold';await send(x.page,'延迟响应');await x.page.waitForFunction(prefix=>Object.keys(localStorage).includes(prefix+'chat:72'),prefix(15002));
     while(!x.s.release)await new Promise(resolve=>setTimeout(resolve,10));await x.page.selectOption('#mode-select','demo');await x.page.waitForFunction(()=>document.body.dataset.mode==='demo');x.s.release();
-    await x.page.locator('#message-input').waitFor();await x.page.click('[data-page="library"]');await x.page.locator('.feature-card').waitFor();assert.ok(await x.page.locator('.poster img').evaluate(img=>img.complete&&img.naturalWidth>0));await x.page.click('[data-page="watch"]');assert.ok((await x.page.locator('#view').innerText()).includes('观影清单'));assert.ok(!(await x.page.locator('#view').innerText()).includes('延迟响应'));
+    await x.page.locator('#message-input').waitFor();await x.page.click('[data-page="library"]');await x.page.locator('.feature-card').waitFor();assert.ok(await x.page.locator('.poster img').evaluate(img=>img.complete&&img.naturalWidth>0));await x.page.click('[data-page="watch"]');assert.ok((await x.page.locator('#view').innerText()).includes('Watchlist'));assert.ok(!(await x.page.locator('#view').innerText()).includes('延迟响应'));
     await x.page.click('.orbit-avatar-trigger');await x.page.locator('#avatar-picker[open]').waitFor();await x.page.keyboard.press('Escape');assert.equal(await x.page.locator('.orbit-motion-toggle').count(),1);
     for(const viewport of [{width:1440,height:900},{width:375,height:812},{width:812,height:375}]){await x.page.setViewportSize(viewport);assert.ok(await x.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'demo overflow '+viewport.width);}await x.close();
   });
   await scenario('shared illustrated chat shell and help appear in backend4 and demo',async()=>{
     const x=await harness(browser,{existing:true});
     for(const selector of ['.page-head','.orbit-porthole','.chat-layout','.conversation','.recommend-panel','.orbit-welcome-guide'])assert.equal(await x.page.locator(selector).count(),1);
-    await x.page.click('#about');assert.ok((await x.page.locator('#modal').innerText()).includes('未决请求'));await x.page.click('[data-action="close"]');
+    await x.page.click('#about');assert.ok((await x.page.locator('#modal').innerText()).includes('pending requests'));await x.page.click('[data-action="close"]');
     await x.page.selectOption('#mode-select','demo');await x.page.locator('#message-input').waitFor();
     for(const selector of ['.page-head','.orbit-porthole','.chat-layout','.conversation','.recommend-panel','.orbit-welcome-guide'])assert.equal(await x.page.locator(selector).count(),1);
     await x.close();

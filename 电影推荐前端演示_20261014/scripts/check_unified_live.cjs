@@ -49,8 +49,8 @@ async function idle(){await page.locator('[data-b4="new"]:enabled').waitFor();}
    const data=JSON.parse(fs.readFileSync(await download.path(),'utf8'));assert.equal(data.messages.length,92);assert.equal(await page.locator('[data-history-turn]').count(),80);
   });
   await check('history drawer and help use the common controls',async()=>{
-   await page.click('[data-action="history"]');assert.ok((await page.locator('#history').innerText()).includes('会话 '+sid));await page.click('[data-action="close-history"]');
-   await page.click('#about');assert.ok((await page.locator('#modal').innerText()).includes('未决请求'));await page.click('[data-action="close"]');
+   await page.click('[data-action="history"]');assert.ok((await page.locator('#history').innerText()).includes('Session '+sid));await page.click('[data-action="close-history"]');
+   await page.click('#about');assert.ok((await page.locator('#modal').innerText()).includes('pending requests'));await page.click('[data-action="close"]');
   });
   await check('backend4 mobile, landscape, enlarged text and reduced motion',async()=>{
    for(const v of [{width:375,height:812},{width:812,height:375}]){await page.setViewportSize(v);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));}
@@ -88,7 +88,7 @@ async function idle(){await page.locator('[data-b4="new"]:enabled').waitFor();}
    await page.selectOption('#mode-select','backend4');await idle();await page.fill('#backend-user',String(fixtureUser));await page.click('#backend-user-form button');await idle();await page.click('[data-page="memory"]');assert.equal(await page.locator('.statistics .stat').count(),4);
    await page.click(`[data-edit4="${fixture.memory_id}"]`);await page.selectOption('[name="sentiment"]','like');await page.selectOption('[name="seen"]','no');await page.selectOption('[name="layer"]','long');await page.fill('[name="confidence"]','0.85');await page.click('#backend-edit button');await page.locator('#modal').waitFor({state:'hidden'});await idle();
    const edited=(await api.memories(fixtureUser)).memories.find(m=>m.memory_id===fixture.memory_id);for(const [k,v] of Object.entries({sentiment:'like',seen:'no',layer:'long',confidence:0.85}))assert.equal(edited[k],v);
-   await page.click(`[data-remove4="${fixture.memory_id}"]`);await page.click(`[data-delete4="${fixture.memory_id}"]`);await page.locator('#modal').waitFor({state:'hidden'});await idle();await page.selectOption('#backend-memory-status','deleted');await idle();assert.ok((await page.locator('.memory-grid').innerText()).includes('已软删除'));
+   await page.click(`[data-remove4="${fixture.memory_id}"]`);await page.click(`[data-delete4="${fixture.memory_id}"]`);await page.locator('#modal').waitFor({state:'hidden'});await idle();await page.selectOption('#backend-memory-status','deleted');await idle();assert.ok((await page.locator('.memory-grid').innerText()).includes('Soft-deleted'));
    assert.equal((await api.memories(fixtureUser,{status:'all'})).memories.find(m=>m.memory_id===fixture.memory_id).status,'deleted');assert.deepEqual(await api.messages(fixtureUser,session.session_id),before);assert.equal((await api.remove(fixtureUser,fixture.memory_id)).change,null);await api.end(fixtureUser,session.session_id);assert.deepEqual(result.page_errors,[]);
   });
  }finally{save();await browser?.close();}

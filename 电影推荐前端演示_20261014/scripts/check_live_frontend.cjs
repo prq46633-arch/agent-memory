@@ -64,16 +64,16 @@ const hash=v=>crypto.createHash('sha256').update(v).digest('hex');
    });
    if(report.backend_business_status==='blocked')await check('real browser unavailable backend shows unknown mode and disables writes',async()=>{
      await page.waitForFunction(()=>document.querySelector('#backend-notice').textContent.includes('network_error'));
-     assert.ok((await page.locator('.subbar').innerText()).includes('未知'));assert.equal(await page.locator('[data-b4="new"]').isDisabled(),true);assert.equal(await page.locator('#backend-message').isDisabled(),true);
+     assert.ok((await page.locator('.subbar').innerText()).includes('Unknown'));assert.equal(await page.locator('[data-b4="new"]').isDisabled(),true);assert.equal(await page.locator('#backend-message').isDisabled(),true);
      await page.screenshot({path:path.join(out,'backend4-unavailable-live.png'),fullPage:true});
    });
    await check('real browser backend4 avatar saves without demo-only callbacks',async()=>{
      await page.click('.orbit-avatar-trigger');await page.click('.avatar-option:has(input[value="cat"])');await page.click('.avatar-form button[type="submit"]');await page.locator('#avatar-picker').waitFor({state:'hidden'});
-     assert.ok((await page.locator('#backend-notice').innerText()).includes('星喵'));assert.equal(await page.evaluate(()=>localStorage.getItem('yingji:demo:demo:avatar')),'fox');
+     assert.ok((await page.locator('#backend-notice').innerText()).includes('Astro Cat'));assert.equal(await page.evaluate(()=>localStorage.getItem('yingji:demo:demo:avatar')),'fox');
    });
    await check('real browser responsive layout and return to demo state',async()=>{
      for(const viewport of [{width:375,height:812},{width:812,height:375}]){await page.setViewportSize(viewport);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));}
-     await page.selectOption('#mode-select','demo');await page.waitForFunction(()=>document.body.dataset.mode==='demo');await page.locator('.orbit-avatar-trigger').waitFor();await page.click('[data-page="chat"]');await page.locator('#message-input').waitFor();assert.equal(await page.locator('body').getAttribute('data-motion'),'off');assert.ok((await page.locator('.orbit-avatar-trigger').getAttribute('aria-label')).includes('赤尾'));
+     await page.selectOption('#mode-select','demo');await page.waitForFunction(()=>document.body.dataset.mode==='demo');await page.locator('.orbit-avatar-trigger').waitFor();await page.click('[data-page="chat"]');await page.locator('#message-input').waitFor();assert.equal(await page.locator('body').getAttribute('data-motion'),'off');assert.ok((await page.locator('.orbit-avatar-trigger').getAttribute('aria-label')).includes('Ember'));
    });
    await check('no browser JavaScript errors in actual pages',async()=>assert.deepEqual(errors,[]));
    report.browser_errors=errors;await context.close();

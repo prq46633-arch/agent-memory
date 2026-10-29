@@ -9,20 +9,20 @@
   function head(title,subtitle,buttons=''){return `<div class="page-head"><div><h1>${esc(title)}</h1><p>${esc(subtitle)}</p></div><div class="page-actions">${buttons}</div></div>`;}
   function welcome({backend=false,real=false}={}){
     const prompts=backend?[
-      ['我喜欢科幻片，推荐几部电影','我喜欢有想象力的科幻片',real?'试试表达长期偏好':'Mock仅验证消息与接口'],
-      ['今晚想看一部轻松的喜剧','今晚想看一部轻松的喜剧','描述本轮观影需求'],
-      ['推荐几部电影，并说明推荐理由','想听听推荐的理由','查看影片与记忆依据'],
-      ['按我的长期偏好推荐几部电影','按你记住的口味推荐','比较三种记忆策略']
+      ['I like sci-fi films. Recommend a few movies.','I love imaginative sci-fi',real?'Try sharing a lasting preference':'Mock checks messages and API flow only'],
+      ['A light comedy for tonight','A light comedy for tonight','Describe what you feel like watching'],
+      ['Recommend a few films and explain why.','Tell me why these films fit','Review films and memory references'],
+      ['Recommend films using my long-term preferences.','Use my remembered preferences','Compare three memory strategies']
     ]:[
-      ['我喜欢科幻片，推荐几部电影','✧ 我喜欢有想象力的科幻片','记住一个长期偏好'],
-      ['今晚只看喜剧，90分钟以内','◷ 今晚想看一部短一点的喜剧','设置本次选片条件'],
-      ['我想看《星海回声》，但还没看过','＋ 把《星海回声》加入想看','想看与看过分别记录'],
-      ['按我的长期偏好推荐几部电影','↺ 按你记住的口味推荐','试试跨对话记忆']
+      ['我喜欢科幻片，推荐几部电影','✧ I love imaginative sci-fi','Remember a lasting preference'],
+      ['今晚只看喜剧，90分钟以内','◷ A short comedy for tonight','Set conditions for this session'],
+      ['我想看《星海回声》，但还没看过','＋ Add Echoes of the Stars to my watchlist','Keep planned and watched films separate'],
+      ['按我的长期偏好推荐几部电影','↺ Use my remembered preferences','Try memory across conversations']
     ];
-    return `<div class="welcome"><div class="welcome-symbol">✳</div><div class="eyebrow">A LITTLE MEMORY. A BETTER MOVIE.</div><h2>今晚，想看点什么？<br><em>从你的喜好开始。</em></h2><p>${backend?(real?'聊聊你的电影口味，真实模型会尝试抽取并推荐。<br>请在我的记忆中核对结果，模型也可能理解有误。':'当前使用Mock模拟后端。<br>可体验对话与记忆管理，暂不执行真实偏好抽取。'):'聊聊你的电影口味，我会记住明确的偏好。<br>临时要求只用于本次选片，每一条记忆都由你掌控。'}</p><div class="suggestions">${prompts.map(([text,label,hint])=>`<button class="suggestion" data-prompt="${esc(text)}">${esc(label)}<span>${esc(hint)}</span></button>`).join('')}</div></div>`;
+    return `<div class="welcome"><div class="welcome-symbol">✳</div><div class="eyebrow">A LITTLE MEMORY. A BETTER MOVIE.</div><h2>What would you like to watch?<br><em>Start with what you love.</em></h2><p>${backend?(real?'Share your movie taste. A real model will try to extract preferences and recommend films.<br>Review the results in My Memory; the model can misunderstand.':'You are using a simulated Mock backend.<br>Try chat and memory management without real preference extraction.'):'Explore the demo with quick prompts or add preferences in My Memory.<br>Session conditions apply only to this search. You control every memory.'}</p><div class="suggestions">${prompts.map(([text,label,hint])=>`<button class="suggestion" data-prompt="${esc(text)}">${esc(label)}<span>${esc(hint)}</span></button>`).join('')}</div></div>`;
   }
   function chatLayout({top,messages,form,panel,mobileTab='chat',count=0}){
-    return `<div class="mobile-tabs"><button data-mobile="chat" class="${mobileTab==='chat'?'active':''}">对话</button><button data-mobile="recommend" class="${mobileTab==='recommend'?'active':''}">推荐 · ${count}</button></div><div class="chat-layout mobile-${mobileTab}"><section class="conversation"><div class="conversation-top">${top}</div><div id="messages" class="messages" aria-live="polite">${messages}</div>${form}</section>${panel}</div>`;
+    return `<div class="mobile-tabs"><button data-mobile="chat" class="${mobileTab==='chat'?'active':''}">Chat</button><button data-mobile="recommend" class="${mobileTab==='recommend'?'active':''}">Picks · ${count}</button></div><div class="chat-layout mobile-${mobileTab}"><section class="conversation"><div class="conversation-top">${top}</div><div id="messages" class="messages" aria-live="polite">${messages}</div>${form}</section>${panel}</div>`;
   }
   root.MovieUI={esc,icon,head,welcome,chatLayout};
 })(globalThis);

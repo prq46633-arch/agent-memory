@@ -4,29 +4,29 @@
   function backendOrigin(value){
     let url;try{url=new URL(value);}catch{}
     if(!url||url.protocol!=='http:'||!['127.0.0.1','localhost'].includes(url.hostname)||!url.port||url.origin!==value)
-      throw new ApiError(400,'invalid_origin','后端地址须为本机 HTTP 地址和端口，例如 http://127.0.0.1:8000');
+      throw new ApiError(400,'invalid_origin','Use a local HTTP backend address with a port, for example http://127.0.0.1:8000');
     return url.origin;
   }
   class ApiError extends Error {
     constructor(status,code,message){super(message);Object.assign(this,{name:'ApiError',status,code});}
   }
   function integer(value,name='ID') {
-    if(!Number.isSafeInteger(value)||value<=0)throw new ApiError(400,'invalid_'+name,`${name} 必须为正整数数字`);
+    if(!Number.isSafeInteger(value)||value<=0)throw new ApiError(400,'invalid_'+name,`${name} must be a positive integer`);
     return value;
   }
   // Only form/path text is parsed. JSON identity fields must already be numbers.
   function parseId(value,name='user_id') {
-    if(typeof value!=='string'||!/^\d+$/.test(value))throw new ApiError(400,'invalid_'+name,`${name} 必须使用 ASCII 正十进制数字`);
+    if(typeof value!=='string'||!/^\d+$/.test(value))throw new ApiError(400,'invalid_'+name,`${name} must use ASCII decimal digits for a positive integer`);
     return integer(Number(value),name);
   }
   const object=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
   function keys(value,required,optional=[],code='invalid_request'){
     if(!object(value)||required.some(k=>!Object.hasOwn(value,k))||Object.keys(value).some(k=>![...required,...optional].includes(k)))
-      throw new ApiError(400,code,'请求字段与协议不符');
+      throw new ApiError(400,code,'Request fields do not match the protocol');
   }
   const length=s=>Array.from(s).length;
   function text(value,name,max){
-    if(typeof value!=='string'||!value.trim()||length(value)>max)throw new ApiError(400,'invalid_'+name,`${name} 必须非空且不超过 ${max} 个 Unicode 字符`);
+    if(typeof value!=='string'||!value.trim()||length(value)>max)throw new ApiError(400,'invalid_'+name,`${name} must be non-empty and contain at most ${max} Unicode characters`);
     return value;
   }
   async function request(url,method='GET',body,{fetcher=globalThis.fetch,timeout=20000,credentials}={}) {
@@ -34,37 +34,37 @@
     try {
       const r=await fetcher(url,{method,signal:abort.signal,headers:{'Content-Type':'application/json'},...(credentials?{credentials}:{}),...(body===undefined?{}:{body:JSON.stringify(body)})});
       const raw=await r.text();let data;
-      try{data=raw?JSON.parse(raw):null;}catch{throw new ApiError(r.status,'invalid_response','服务返回了非 JSON 响应；写入结果尚未确认');}
+      try{data=raw?JSON.parse(raw):null;}catch{throw new ApiError(r.status,'invalid_response','The service returned a non-JSON response. The write outcome is unconfirmed.');}
       if(!r.ok){const e=data?.error||data?.detail||data||{};throw new ApiError(r.status,e.code||data?.code||'http_error',e.message||data?.message||(typeof e==='string'?e:`HTTP ${r.status}`));}
       return data;
     } catch(e) {
       if(e instanceof ApiError)throw e;
-      throw new ApiError(0,abort.signal.aborted?'timeout':'network_error',abort.signal.aborted?'请求超时，结果尚未确认':'网络或 CORS 连接中断，结果尚未确认');
+      throw new ApiError(0,abort.signal.aborted?'timeout':'network_error',abort.signal.aborted?'Request timed out. The outcome is unconfirmed.':'Network or CORS connection interrupted. The outcome is unconfirmed.');
     } finally{clearTimeout(timer);}
   }
   const enums={sentiment:['like','dislike','want','neutral'],seen:['yes','no','unknown'],layer:['short','long','event']};
   const abouts=['self','partner','child','friend','family','other'],memoryStatuses=['active','expired','forgotten','deleted'];
   function validateChat(body){
-    if(!object(body))throw new ApiError(400,'invalid_request','聊天请求必须是对象');
+    if(!object(body))throw new ApiError(400,'invalid_request','Chat request must be an object');
     const required=['user_id','session_id','request_id','strategy','message'];
-    if(required.some(k=>!Object.hasOwn(body,k)))throw new ApiError(400,'missing_request_fields','聊天请求缺少字段');
+    if(required.some(k=>!Object.hasOwn(body,k)))throw new ApiError(400,'missing_request_fields','Chat request is missing fields');
     keys(body,required,[],'unknown_request_fields');integer(body.user_id,'user_id');integer(body.session_id,'session_id');text(body.request_id,'request_id',128);text(body.message,'message',10000);
-    if(!['no','all','selective'].includes(body.strategy))throw new ApiError(400,'invalid_strategy','策略不合法');
+    if(!['no','all','selective'].includes(body.strategy))throw new ApiError(400,'invalid_strategy','Invalid strategy');
     return body;
   }
   function memoryFields(fields,memory){
-    if(!object(fields)||!Object.keys(fields).length)throw new ApiError(400,'invalid_field','至少修改一个字段');
+    if(!object(fields)||!Object.keys(fields).length)throw new ApiError(400,'invalid_field','Change at least one field');
     for(const [key,value] of Object.entries(fields)){
       if(key==='confidence'){
-        if(typeof value!=='number'||!Number.isFinite(value)||value<0||value>1)throw new ApiError(400,'invalid_value','confidence 必须在 0 到 1 之间');
-      }else if(!Object.hasOwn(enums,key))throw new ApiError(400,'invalid_field',`${key} 不在四字段白名单中`);
-      else if(!enums[key].includes(value))throw new ApiError(400,'invalid_value',`${key} 取值不合法`);
+        if(typeof value!=='number'||!Number.isFinite(value)||value<0||value>1)throw new ApiError(400,'invalid_value','confidence must be between 0 and 1');
+      }else if(!Object.hasOwn(enums,key))throw new ApiError(400,'invalid_field',`${key} is not one of the four editable fields`);
+      else if(!enums[key].includes(value))throw new ApiError(400,'invalid_value',`${key} has an invalid value`);
     }
-    if(memory?.type==='movie'&&fields.layer&&fields.layer!=='event')throw new ApiError(400,'invalid_value','具体电影记忆只能属于 event 层');
-    if(memory?.status&&memory.status!=='active')throw new ApiError(409,'not_active','只能编辑 active 记忆');
+    if(memory?.type==='movie'&&fields.layer&&fields.layer!=='event')throw new ApiError(400,'invalid_value','A specific-film memory must stay in the event layer');
+    if(memory?.status&&memory.status!=='active')throw new ApiError(409,'not_active','Only active memories can be edited');
     return fields;
   }
-  function validResponse(ok,label){if(!ok)throw new ApiError(200,'invalid_response',`${label} 响应与交接文档不符；写入结果尚未确认`);}
+  function validResponse(ok,label){if(!ok)throw new ApiError(200,'invalid_response',`${label} response does not match the protocol; the write outcome is unconfirmed`);}
   function shape(v,names){return object(v)&&Object.keys(v).length===names.length&&names.every(k=>Object.hasOwn(v,k));}
   const positive=v=>Number.isSafeInteger(v)&&v>0,nullableText=v=>v===null||typeof v==='string';
   const ids=v=>Array.isArray(v)&&v.every(positive);
@@ -77,25 +77,25 @@
   const chatKeys=['request_id','session_id','turn_id','strategy','status','reply','recommendations','used_memory_ids','recommendation_status','usage_feedback_status','write_status','failed_steps'];
   const isDiff=v=>v===null||object(v);
   function card(v,legacy=false){
-    validResponse(object(v)&&positive(v.movie_id),'推荐卡片');
-    if(legacy)validResponse(Object.keys(v).every(k=>cardKeys.includes(k))&&(!Object.hasOwn(v,'reason')||typeof v.reason==='string')&&(!Object.hasOwn(v,'used_memory_ids')||ids(v.used_memory_ids)),'历史推荐卡片');
-    else validResponse(shape(v,cardKeys)&&typeof v.reason==='string'&&!!v.reason.trim()&&ids(v.used_memory_ids),'推荐卡片');
-    if(Object.hasOwn(v,'title'))validResponse(typeof v.title==='string','影片标题');
-    if(Object.hasOwn(v,'year'))validResponse(v.year===null||Number.isInteger(v.year),'影片年份');
-    if(Object.hasOwn(v,'genres'))validResponse(Array.isArray(v.genres)&&v.genres.every(g=>typeof g==='string'),'影片类型');
+    validResponse(object(v)&&positive(v.movie_id),'Recommendation card');
+    if(legacy)validResponse(Object.keys(v).every(k=>cardKeys.includes(k))&&(!Object.hasOwn(v,'reason')||typeof v.reason==='string')&&(!Object.hasOwn(v,'used_memory_ids')||ids(v.used_memory_ids)),'Historical recommendation card');
+    else validResponse(shape(v,cardKeys)&&typeof v.reason==='string'&&!!v.reason.trim()&&ids(v.used_memory_ids),'Recommendation card');
+    if(Object.hasOwn(v,'title'))validResponse(typeof v.title==='string','Film title');
+    if(Object.hasOwn(v,'year'))validResponse(v.year===null||Number.isInteger(v.year),'Film year');
+    if(Object.hasOwn(v,'genres'))validResponse(Array.isArray(v.genres)&&v.genres.every(g=>typeof g==='string'),'Film genres');
     return v;
   }
   const response={
     health(v){validResponse(shape(v,['status','dependency_mode'])&&v.status==='ok'&&typeof v.dependency_mode==='string','Health');return v;},
     session(v){validResponse(shape(v,sessionKeys)&&positive(v.session_id)&&positive(v.user_id)&&typeof v.started_at==='string'&&typeof v.last_active_at==='string'&&nullableText(v.ended_at)&&Number.isSafeInteger(v.turn_count)&&v.turn_count>=0,'Session');return v;},
-    sessions(v){validResponse(shape(v,['sessions'])&&Array.isArray(v.sessions),'会话列表');v.sessions.forEach(response.session);return v;},
-    end(v){validResponse(shape(v,['session_id','changes'])&&positive(v.session_id)&&Array.isArray(v.changes),'EndResponse');for(const c of v.changes)validResponse(shape(c,changeKeys)&&positive(c.memory_id)&&typeof c.op==='string'&&nullableText(c.reason)&&isDiff(c.before)&&isDiff(c.after),'五字段结束变更');return v;},
+    sessions(v){validResponse(shape(v,['sessions'])&&Array.isArray(v.sessions),'Session list');v.sessions.forEach(response.session);return v;},
+    end(v){validResponse(shape(v,['session_id','changes'])&&positive(v.session_id)&&Array.isArray(v.changes),'EndResponse');for(const c of v.changes)validResponse(shape(c,changeKeys)&&positive(c.memory_id)&&typeof c.op==='string'&&nullableText(c.reason)&&isDiff(c.before)&&isDiff(c.after),'Five-field session-end change');return v;},
     messages(v){
-      validResponse(shape(v,['messages'])&&Array.isArray(v.messages),'历史列表');
+      validResponse(shape(v,['messages'])&&Array.isArray(v.messages),'Message history');
       for(const m of v.messages){
         validResponse(shape(m,historyKeys)&&positive(m.message_id)&&positive(m.session_id)&&positive(m.turn_id)&&['user','assistant'].includes(m.role)&&typeof m.text==='string'&&typeof m.created_at==='string'&&[null,'no','all','selective'].includes(m.strategy)&&['complete','legacy','missing','unsupported','invalid'].includes(m.snapshot_status),'HistoryMessage');
-        validResponse(['status','recommendation_status','usage_feedback_status','write_status','failed_steps'].every(k=>m[k]===null),'历史未知状态');
-        validResponse(m.recommendations===null||Array.isArray(m.recommendations),'历史快照');
+        validResponse(['status','recommendation_status','usage_feedback_status','write_status','failed_steps'].every(k=>m[k]===null),'Unknown history state');
+        validResponse(m.recommendations===null||Array.isArray(m.recommendations),'History snapshot');
         if(m.recommendations)m.recommendations.forEach(c=>card(c,m.snapshot_status!=='complete'));
       }
       return v;
@@ -103,10 +103,10 @@
     memory(v){
       validResponse(shape(v,memoryKeys)&&positive(v.memory_id)&&positive(v.user_id)&&abouts.includes(v.about)&&enums.layer.includes(v.layer)&&['genre','style','actor','director','movie','context','constraint','trait'].includes(v.type)&&typeof v.value==='string'&&(v.movie_id===null||positive(v.movie_id))&&nullableText(v.movie_title)&&(v.movie_year===null||Number.isInteger(v.movie_year))&&enums.seen.includes(v.seen)&&enums.sentiment.includes(v.sentiment)&&typeof v.confidence==='number'&&Number.isFinite(v.confidence)&&v.confidence>=0&&v.confidence<=1&&memoryStatuses.includes(v.status)&&nullableText(v.source_text)&&(v.session_id===null||positive(v.session_id))&&['created_at','updated_at','last_used_at'].every(k=>nullableText(v[k])),'Memory');return v;
     },
-    memories(v){validResponse(shape(v,['memories'])&&Array.isArray(v.memories),'记忆列表');v.memories.forEach(response.memory);return v;},
+    memories(v){validResponse(shape(v,['memories'])&&Array.isArray(v.memories),'Memory list');v.memories.forEach(response.memory);return v;},
     mutation(v){
       validResponse(shape(v,['memory','change']),'MemoryMutation');response.memory(v.memory);
-      const c=v.change;if(c!==null)validResponse(shape(c,logKeys)&&positive(c.log_id)&&positive(c.memory_id)&&(c.session_id===null||positive(c.session_id))&&typeof c.op==='string'&&isDiff(c.before)&&isDiff(c.after)&&nullableText(c.reason)&&nullableText(c.created_at),'八字段记忆日志');return v;
+      const c=v.change;if(c!==null)validResponse(shape(c,logKeys)&&positive(c.log_id)&&positive(c.memory_id)&&(c.session_id===null||positive(c.session_id))&&typeof c.op==='string'&&isDiff(c.before)&&isDiff(c.after)&&nullableText(c.reason)&&nullableText(c.created_at),'Eight-field memory log');return v;
     },
     chat(v){
       validResponse(shape(v,chatKeys)&&typeof v.request_id==='string'&&positive(v.session_id)&&positive(v.turn_id)&&['no','all','selective'].includes(v.strategy)&&['success','partial_success','failed'].includes(v.status)&&nullableText(v.reply)&&Array.isArray(v.recommendations)&&ids(v.used_memory_ids)&&['not_started','failed','generated','saved'].includes(v.recommendation_status)&&['skipped','confirmed','unknown'].includes(v.usage_feedback_status)&&shape(v.write_status,['user_message','candidates','assistant_message','memory_usage'])&&Object.values(v.write_status).every(s=>['not_attempted','confirmed','unknown'].includes(s))&&Array.isArray(v.failed_steps)&&v.failed_steps.every(s=>shape(s,['step','code'])&&typeof s.step==='string'&&typeof s.code==='string'),'ChatResponse');
@@ -117,32 +117,32 @@
     constructor(options={}){this.options={...options,credentials:'omit'};this.origin=(options.origin||BACKEND4_ORIGIN).replace(/\/$/,'');}
     call(path,method,body,check,options={}){return request(this.origin+'/api/v1'+path,method,body,{...this.options,...options}).then(check);}
     health(){return this.call('/health','GET',undefined,response.health);}
-    sessions(uid){return this.call(`/sessions?user_id=${integer(uid,'user_id')}`,'GET',undefined,v=>{response.sessions(v);validResponse(v.sessions.every(s=>s.user_id===uid),'会话归属');return v;});}
-    session(uid,sid){integer(uid,'user_id');integer(sid,'session_id');return this.call(`/sessions/${sid}?user_id=${uid}`,'GET',undefined,v=>{response.session(v);validResponse(v.user_id===uid&&v.session_id===sid,'会话身份');return v;});}
+    sessions(uid){return this.call(`/sessions?user_id=${integer(uid,'user_id')}`,'GET',undefined,v=>{response.sessions(v);validResponse(v.sessions.every(s=>s.user_id===uid),'Session ownership');return v;});}
+    session(uid,sid){integer(uid,'user_id');integer(sid,'session_id');return this.call(`/sessions/${sid}?user_id=${uid}`,'GET',undefined,v=>{response.session(v);validResponse(v.user_id===uid&&v.session_id===sid,'Session identity');return v;});}
     messages(uid,sid,options={}){
       integer(uid,'user_id');integer(sid,'session_id');keys(options,[],['last_n']);const q=new URLSearchParams({user_id:uid});if(options.last_n!==undefined)q.set('last_n',integer(options.last_n,'value'));
-      return this.call(`/sessions/${sid}/messages?${q}`,'GET',undefined,v=>{response.messages(v);validResponse(v.messages.every(m=>m.session_id===sid),'历史会话');return v;});
+      return this.call(`/sessions/${sid}/messages?${q}`,'GET',undefined,v=>{response.messages(v);validResponse(v.messages.every(m=>m.session_id===sid),'Conversation history');return v;});
     }
-    create(body){keys(body,['user_id','request_id']);integer(body.user_id,'user_id');text(body.request_id,'request_id',128);return this.call('/sessions','POST',body,v=>{response.session(v);validResponse(v.user_id===body.user_id,'创建会话归属');return v;});}
-    end(uid,sid){integer(uid,'user_id');integer(sid,'session_id');return this.call(`/sessions/${sid}/end`,'POST',{user_id:uid},v=>{response.end(v);validResponse(v.session_id===sid,'结束会话身份');return v;});}
+    create(body){keys(body,['user_id','request_id']);integer(body.user_id,'user_id');text(body.request_id,'request_id',128);return this.call('/sessions','POST',body,v=>{response.session(v);validResponse(v.user_id===body.user_id,'Created session ownership');return v;});}
+    end(uid,sid){integer(uid,'user_id');integer(sid,'session_id');return this.call(`/sessions/${sid}/end`,'POST',{user_id:uid},v=>{response.end(v);validResponse(v.session_id===sid,'Ended session identity');return v;});}
     chat(body){
       validateChat(body);
-      return this.call('/chat','POST',body,v=>{response.chat(v);validResponse(v.request_id===body.request_id&&v.session_id===body.session_id&&v.strategy===body.strategy,'聊天身份');return v;},{timeout:this.options.chatTimeout??900000});
+      return this.call('/chat','POST',body,v=>{response.chat(v);validResponse(v.request_id===body.request_id&&v.session_id===body.session_id&&v.strategy===body.strategy,'Chat identity');return v;},{timeout:this.options.chatTimeout??900000});
     }
     memories(uid,filters={}){
       integer(uid,'user_id');keys(filters,[],['status','layer','about']);const q=new URLSearchParams();
-      for(const [k,v] of Object.entries(filters)){if(!(k==='status'?[...memoryStatuses,'all']:k==='layer'?enums.layer:abouts).includes(v))throw new ApiError(400,'invalid_value','记忆筛选值不合法');q.set(k,v);}
-      return this.call(`/users/${uid}/memories${q.size?'?'+q:''}`,'GET',undefined,v=>{response.memories(v);validResponse(v.memories.every(m=>m.user_id===uid),'记忆归属');return v;});
+      for(const [k,v] of Object.entries(filters)){if(!(k==='status'?[...memoryStatuses,'all']:k==='layer'?enums.layer:abouts).includes(v))throw new ApiError(400,'invalid_value','Invalid memory filter');q.set(k,v);}
+      return this.call(`/users/${uid}/memories${q.size?'?'+q:''}`,'GET',undefined,v=>{response.memories(v);validResponse(v.memories.every(m=>m.user_id===uid),'Memory ownership');return v;});
     }
-    edit(uid,mid,fields,memory,reason='用户手动修改'){
-      integer(uid,'user_id');integer(mid,'value');if(typeof reason!=='string')throw new ApiError(400,'invalid_value','reason 必须为字符串');
+    edit(uid,mid,fields,memory,reason='User edit'){
+      integer(uid,'user_id');integer(mid,'value');if(typeof reason!=='string')throw new ApiError(400,'invalid_value','reason must be a string');
       return this.call(`/memories/${mid}`,'PATCH',{user_id:uid,fields:memoryFields(fields,memory),reason},v=>this.mutation(v,uid,mid));
     }
     remove(uid,mid,reason){
-      integer(uid,'user_id');integer(mid,'value');const q=new URLSearchParams({user_id:uid});if(reason!==undefined){if(typeof reason!=='string')throw new ApiError(400,'invalid_value','reason 必须为字符串');q.set('reason',reason);}
-      return this.call(`/memories/${mid}?${q}`,'DELETE',undefined,v=>{this.mutation(v,uid,mid);validResponse(v.memory.status==='deleted','软删除状态');return v;});
+      integer(uid,'user_id');integer(mid,'value');const q=new URLSearchParams({user_id:uid});if(reason!==undefined){if(typeof reason!=='string')throw new ApiError(400,'invalid_value','reason must be a string');q.set('reason',reason);}
+      return this.call(`/memories/${mid}?${q}`,'DELETE',undefined,v=>{this.mutation(v,uid,mid);validResponse(v.memory.status==='deleted','Soft-delete state');return v;});
     }
-    mutation(v,uid,mid){response.mutation(v);validResponse(v.memory.user_id===uid&&v.memory.memory_id===mid&&(v.change===null||v.change.memory_id===mid),'记忆变更身份');return v;}
+    mutation(v,uid,mid){response.mutation(v);validResponse(v.memory.user_id===uid&&v.memory.memory_id===mid&&(v.change===null||v.change.memory_id===mid),'Memory mutation identity');return v;}
   }
   class Journal {
     constructor(storage,uid,origin=BACKEND4_ORIGIN){
@@ -188,7 +188,7 @@
   }
   const stoppedCodes=new Set(['request_conflict','request_in_progress','request_failed','request_needs_recovery','stale_attempt','request_state_invalid','retry_disabled','turn_conflict','session_ended','response_too_large','registration_unknown','assistant_message_missing','invalid_stored_response','invalid_chat_result','chat_turn_error','chat_turn_failed','internal_error']);
   class DemoRequests {
-    constructor(storage,user){if(!['demo','guest'].includes(user))throw new ApiError(400,'invalid_user_id','演示用户不合法');this.storage=storage;this.prefix='yingji:demo:'+user+':';}
+    constructor(storage,user){if(!['demo','guest'].includes(user))throw new ApiError(400,'invalid_user_id','Invalid demo user');this.storage=storage;this.prefix='yingji:demo:'+user+':';}
     get(key,fallback=null){const raw=this.storage.getItem(this.prefix+key);return raw===null?fallback:JSON.parse(raw);}
     set(key,value){this.storage.setItem(this.prefix+key,JSON.stringify(value));return value;}
     clear(key){this.storage.removeItem(this.prefix+key);}
@@ -201,22 +201,44 @@
     if(error.status===409)return error.code==='user_busy';
     return !stoppedCodes.has(error.code)&&![400,404,413,500].includes(error.status);
   }
+  // Translate known server summaries for presentation; ApiError.message retains the original.
+  function errorText(value){
+    const messages={
+      '请求参数不合法。':'Invalid request parameters.',
+      '记录不存在。':'The record does not exist.',
+      '接口不存在。':'The endpoint does not exist.',
+      '请求方法不支持。':'This request method is not supported.',
+      '当前状态不允许执行此请求。':'The current state does not allow this request.',
+      '响应超过持久化上限。':'The response exceeds the persistence limit.',
+      '服务暂时无法完成请求。':'The service cannot complete this request right now.',
+      '状态尚未确认，请勿自动重新生成。':'The state is unconfirmed. Do not regenerate automatically.',
+      '状态尚未确认，请勿自动重试。':'The state is unconfirmed. Do not retry automatically.',
+      '会话不存在':'The session does not exist.',
+      '记忆不存在':'The memory does not exist.',
+      '不支持的记忆类别':'Unsupported memory category.',
+      '时长应为 1–600 分钟':'Runtime must be between 1 and 600 minutes.',
+      '记忆类别与关系不匹配':'The relation does not match the memory category.',
+      '请选择演示库中的类型或电影':'Choose a genre or film from the demo collection.',
+      '这类记忆需要指定电影':'This memory category requires a specific film.'
+    };
+    return Object.hasOwn(messages,value)?messages[value]:value;
+  }
   function explain(e){
     const codes={
-      request_conflict:'原 ID 的指纹冲突；保留原请求，不覆盖或换号重跑。',request_in_progress:'原请求仍在处理；停止重复 POST，不轮询重跑。',
-      request_needs_recovery:'原请求需要④人工核查，没有公开恢复接口。',request_failed:'原请求已失败且不可重试；不自动换号重提。',
-      retry_disabled:'后端禁止此次重试；停止提交并联系④。',user_busy:'当前用户有其他写操作；请等待，不并发提交。',
-      session_ended:'会话已结束，只能查看历史；新建需按结束及创建流程操作。',duplicate_memory:'目标层已有有效记忆；保留原数据并调整修改。',not_active:'记忆已非 active；刷新后查看。',
-      turn_conflict:'当前轮冲突，停止重跑并请④核查。',stale_attempt:'执行记录已陈旧，停止提交并请④核查。',request_state_invalid:'内部请求状态异常，停止提交并请④核查。',
-      response_too_large:'响应超过持久化上限；请④核查，不要缩短原消息后沿用 ID 或换号重跑。',
-      registration_unknown:'请求登记或写入回执未知；保留原 ID 和完整请求，联系④核查。',
-      invalid_stored_response:'已保存响应不一致；请④核查，不重新生成。',invalid_chat_result:'聊天结果不一致；请④核查，不重跑。',
-      assistant_message_missing:'助手消息缺失；请④核查。',chat_turn_error:'聊天执行异常；不自动重提。',chat_turn_failed:'聊天未达到保存条件；不自动重提。',
-      user_not_found:'用户尚无记录；可明确点击新建会话建立测试会话后再读取。'
+      request_conflict:'The original ID has a fingerprint conflict. Keep the request; do not overwrite it or use a new ID.',request_in_progress:'The request is still processing. Stop repeated POSTs; do not rerun it by polling.',
+      request_needs_recovery:'The request needs backend maintainer review. There is no public recovery endpoint.',request_failed:'The original request failed and cannot be retried. Do not automatically use a new ID.',
+      retry_disabled:'The backend forbids this retry. Stop submitting and contact its maintainer.',user_busy:'Another write is active for this user. Wait without submitting concurrently.',
+      session_ended:'The session has ended and is read-only. Follow the end-and-create flow for a new session.',duplicate_memory:'An active memory already exists in the target layer. Keep the original and revise the edit.',not_active:'The memory is no longer active. Refresh to review it.',
+      turn_conflict:'This turn conflicts. Stop rerunning it and request backend review.',stale_attempt:'The execution record is stale. Stop submitting and request backend review.',request_state_invalid:'The internal request state is invalid. Stop submitting and request backend review.',
+      response_too_large:'The response exceeds the persistence limit. Request backend review; do not shorten the message or rerun under another ID.',
+      registration_unknown:'Registration or write acknowledgement is unknown. Keep the original ID and full body for backend review.',
+      invalid_stored_response:'The saved response is inconsistent. Request backend review without regenerating it.',invalid_chat_result:'The chat result is inconsistent. Request backend review without rerunning it.',
+      assistant_message_missing:'The assistant message is missing. Request backend review.',chat_turn_error:'Chat execution failed. Do not resubmit automatically.',chat_turn_failed:'The chat could not be confirmed as saved. Do not resubmit automatically.',
+      user_not_found:'No records exist for this user. Explicitly create a test session before reading again.'
     };
-    const status={0:'历史只供核对消息，无法确认请求终态。',400:'请修正输入，不自动重试。',404:'请刷新核对资源及归属。',409:'按实际 code 核查，不推断为重复成功。',413:'请④核查响应持久化状态。',500:'请④核查；不能推断已回滚。',503:'写入结果尚未确认；不自动重新生成。'};
-    return `HTTP ${e.status??'—'} · ${e.code||'client_error'} · ${e.message} ${codes[e.code]||status[e.status]||''}`;
+    const status={0:'History can help review messages but cannot confirm the final request state.',400:'Correct the input. No automatic retry.',404:'Refresh and check the resource and its owner.',409:'Review the actual error code; do not assume a duplicate succeeded.',413:'Ask the backend maintainer to check response persistence.',500:'Request backend review; a rollback cannot be assumed.',503:'The write outcome is unconfirmed. Do not regenerate automatically.'};
+    return `HTTP ${e.status??'—'} · ${e.code||'client_error'} · ${errorText(e.message)} ${codes[e.code]||status[e.status]||''}`;
   }
-  const api={BACKEND4_ORIGIN,backendOrigin,ApiError,integer,parseId,request,Backend4,Journal,DemoRequests,enums,memoryStatuses,memoryFields,validateChat,response,replayAllowed,explain};
+  const api={BACKEND4_ORIGIN,backendOrigin,ApiError,integer,parseId,request,Backend4,Journal,DemoRequests,enums,memoryStatuses,memoryFields,validateChat,response,replayAllowed,errorText,explain};
   if(typeof module!=='undefined')module.exports=api;else root.MovieAPI=api;
 })(globalThis);

@@ -15,9 +15,9 @@ const orbitMotion=(()=>{
     const active=enabled&&!preference.matches;
     document.body.dataset.motion=active?'on':'off';
     toggle.setAttribute('aria-pressed',String(active));
-    toggle.textContent=active?'动态效果：开':'动态效果：关';
+    toggle.textContent=active?'Motion: On':'Motion: Off';
     toggle.disabled=preference.matches;
-    toggle.title=preference.matches?'已遵循系统的减少动态效果设置':'开启或暂停页面动态效果';
+    toggle.title=preference.matches?'Following your system preference for reduced motion':'Enable or pause page animations';
   }
   toggle.addEventListener('click',()=>{enabled=!enabled;try{localStorage.setItem('yingji:'+(localStorage.getItem('yingji:mode')==='backend4'?'backend4':'demo')+':motion',enabled?'on':'off')}catch{}sync()});
   preference.addEventListener('change',sync);

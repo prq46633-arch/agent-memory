@@ -67,7 +67,7 @@ async function waitIdle(page){await page.locator('[data-b4="new"]:enabled').wait
   });
   await check('real browser all three strategies, cards/reasons and unknown historical execution states',async()=>{
    for(const strategy of ['no','all','selective']){await page.selectOption('#backend-strategy',strategy);await page.fill('#backend-message','推荐一部电影 '+strategy);await page.click('#backend-chat button');await page.locator('#backend-message:enabled').waitFor();}
-   assert.deepEqual(chatRequests.slice(-3).map(b=>b.strategy),['no','all','selective']);assert.equal(await page.locator('[data-receipt]').count(),3);assert.ok((await page.locator('#messages').innerText()).includes('执行状态：未知'));assert.ok((await page.locator('#messages').innerText()).includes('演示推荐'));
+   assert.deepEqual(chatRequests.slice(-3).map(b=>b.strategy),['no','all','selective']);assert.equal(await page.locator('[data-receipt]').count(),3);assert.ok((await page.locator('#messages').innerText()).includes('Execution status: Unknown'));assert.ok((await page.locator('#messages').innerText()).includes('演示推荐'));
    await page.screenshot({path:path.join(out,'backend4-real-chat.png'),fullPage:true});
   });
   await check('fault injection: actual completed POST reply dropped, refresh keeps pending, original-ID replay returns original result',async()=>{
@@ -85,7 +85,7 @@ async function waitIdle(page){await page.locator('[data-b4="new"]:enabled').wait
    assert.deepEqual(await api.messages(seedUid,report.browser_session_id),before);const repeated=await api.remove(seedUid,memoryId);assert.equal(repeated.memory.status,'deleted');assert.equal(repeated.change,null);await page.screenshot({path:path.join(out,'backend4-real-memory.png'),fullPage:true});
   });
   await check('real browser backend avatar saves and ended session remains read-only after restore',async()=>{
-   await page.click('.orbit-avatar-trigger');await page.click('.avatar-option:has(input[value="cat"])');await page.click('.avatar-form button[type="submit"]');await page.locator('#avatar-picker').waitFor({state:'hidden'});assert.ok((await page.locator('#backend-notice').innerText()).includes('星喵'));
+   await page.click('.orbit-avatar-trigger');await page.click('.avatar-option:has(input[value="cat"])');await page.click('.avatar-form button[type="submit"]');await page.locator('#avatar-picker').waitFor({state:'hidden'});assert.ok((await page.locator('#backend-notice').innerText()).includes('Astro Cat'));
    await page.click('[data-page="chat"]');await page.click('[data-b4="end"]');await waitIdle(page);assert.equal(await page.locator('#backend-message').isDisabled(),true);await page.reload();await waitIdle(page);assert.equal(await page.locator('#backend-message').isDisabled(),true);assert.equal((await api.messages(seedUid,report.browser_session_id)).messages.length,8);
   });
   await check('real browser numeric-user isolation and demo restoration',async()=>{
