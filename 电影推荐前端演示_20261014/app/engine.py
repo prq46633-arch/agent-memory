@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS v1_memories(id TEXT PRIMARY KEY,user_id TEXT NOT NULL
 CREATE TABLE IF NOT EXISTS v1_changes(id INTEGER PRIMARY KEY AUTOINCREMENT,user_id TEXT NOT NULL,memory_id TEXT NOT NULL,action TEXT NOT NULL,created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS v1_requests(user_id TEXT NOT NULL,request_id TEXT NOT NULL,result TEXT NOT NULL,PRIMARY KEY(user_id,request_id));
 CREATE INDEX IF NOT EXISTS v1_memory_owner ON v1_memories(user_id,status);
+CREATE INDEX IF NOT EXISTS v1_messages_owner_session ON v1_messages(user_id,session_id);
 '''
 
 def now(): return datetime.now(timezone.utc).isoformat()

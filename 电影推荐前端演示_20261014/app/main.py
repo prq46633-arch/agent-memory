@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 from typing import Literal
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -92,12 +92,20 @@ def new_session(user: Literal['demo','guest'],body: SessionInput):
         return e.create_session(db,user,task)
 
 @app.get('/api/v1/{user}/sessions/{sid}')
-def get_session(user: Literal['demo','guest'],sid:str):
+def get_session(user: Literal['demo','guest'],sid:str,last_n:int | None = Query(default=None,ge=1,le=200)):
     with connection() as db:
         s=session(db,user,sid)
-        messages=e.rows(db,'SELECT * FROM v1_messages WHERE session_id=? AND user_id=? ORDER BY created_at',(sid,user))
+        if last_n is None:
+            messages=e.rows(db,'SELECT * FROM v1_messages WHERE session_id=? AND user_id=? ORDER BY rowid',(sid,user))
+        else:
+            # A demo turn is a user/assistant pair. Bound the query before decoding payloads.
+            messages=e.rows(db,'SELECT * FROM v1_messages WHERE session_id=? AND user_id=? ORDER BY rowid DESC LIMIT ?',(sid,user,last_n*2+1))
+            has_more=len(messages)>last_n*2
+            messages=list(reversed(messages[:last_n*2]))
         for m in messages: m['payload']=json.loads(m['payload'])
-        return dict(session=s,messages=messages)
+        result=dict(session=s,messages=messages)
+        if last_n is not None: result['has_more']=has_more
+        return result
 
 @app.post('/api/v1/{user}/sessions/{sid}/messages')
 def message(user: Literal['demo','guest'],sid:str,body:MessageInput):

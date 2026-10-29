@@ -6,5 +6,5 @@ const modeSelect=document.querySelector('#mode-select');
 modeSelect.value=runMode;
 modeSelect.onchange=()=>{localStorage.setItem('yingji:mode',modeSelect.value);location.reload();};
 const modeScript=document.createElement('script');
-modeScript.src=runMode==='backend4'?'/static/backend4-ui.js':'/static/app.js?v=dual-mode-1';
+modeScript.src=runMode==='backend4'?'/static/backend4-ui.js?v=unified-1':'/static/app.js?v=unified-1';
 document.body.append(modeScript);

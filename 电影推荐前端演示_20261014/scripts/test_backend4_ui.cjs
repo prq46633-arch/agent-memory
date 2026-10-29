@@ -46,7 +46,7 @@ async function harness(browser,{uid=15002,existing=false,healthMode='mock'}={}){
       const changes=current.ended_at?[]:[f.change()];current.ended_at=f.stamp;
       if(s.loseEnd){s.loseEnd=false;return route.abort('failed');}return json({session_id:id,changes});
     }
-    if(p.endsWith('/messages')){if(!s.sessions.some(x=>x.session_id===id&&x.user_id===queryUser))return error('session_not_found',404);return json({messages:s.history.get(id)});}
+    if(p.endsWith('/messages')){if(!s.sessions.some(x=>x.session_id===id&&x.user_id===queryUser))return error('session_not_found',404);const rows=s.history.get(id),last=Number(url.searchParams.get('last_n'));return json({messages:last?rows.filter(m=>m.turn_id>Math.max(0,...rows.map(m=>m.turn_id))-last):rows});}
     if(p.startsWith('/api/v1/sessions/')){const current=s.sessions.find(x=>x.session_id===id&&x.user_id===queryUser);return current?json(current):error('session_not_found',404);}
     if(p==='/api/v1/chat'){
       assert.deepEqual(Object.keys(b).sort(),['message','request_id','session_id','strategy','user_id']);assert.ok(Number.isSafeInteger(b.user_id)&&Number.isSafeInteger(b.session_id));
@@ -95,7 +95,7 @@ async function manualReplay(page){await page.click('[data-b4="retry"]');await pa
   });
   await scenario('partial_success stays a local receipt across refresh; history remains unknown',async()=>{
     s.chatMode='partial';await send(page,'部分成功');await page.locator('#backend-message:enabled').waitFor();
-    await page.reload();await page.locator('#backend-message:enabled').waitFor();const r=page.locator('[data-receipt]').last();assert.ok((await r.innerText()).includes('partial_success'));await r.locator('summary').click();assert.ok((await r.innerText()).includes('memory_usage'));assert.equal(await page.locator('#messages .memory-card').count(),4);
+    await page.reload();await page.locator('#backend-message:enabled').waitFor();await page.locator('.backend-receipts > summary').click();const r=page.locator('[data-receipt]').last();assert.ok((await r.innerText()).includes('partial_success'));await r.locator('summary').click();assert.ok((await r.innerText()).includes('memory_usage'));assert.equal(await page.locator('#messages .memory-card').count(),4);
     assert.ok(!(await page.locator('#messages').innerText()).includes('执行状态：success'));
   });
   await scenario('lost completed reply: GET history never clears pending, manual POST uses exact original body',async()=>{
@@ -106,13 +106,13 @@ async function manualReplay(page){await page.click('[data-b4="retry"]');await pa
   });
   await scenario('legacy cards and missing/invalid snapshots are not invented as empty lists',async()=>{
     const rows=s.history.get(72);rows.push(f.history({message_id:s.messageId++,turn_id:6,text:'旧卡片',snapshot_status:'legacy',recommendations:[{movie_id:9,reason:'旧理由',used_memory_ids:[]}]}),f.history({message_id:s.messageId++,turn_id:7,text:'损坏快照',snapshot_status:'invalid',recommendations:null}),f.history({message_id:s.messageId++,turn_id:8,text:'合法空推荐',recommendations:[]}));
-    await page.click('#backend-refresh');await idle(page);assert.ok((await page.locator('#messages').innerText()).includes('电影 ID 9'));assert.ok((await page.locator('#messages').innerText()).includes('不能当作空推荐'));assert.ok((await page.locator('#messages').innerText()).includes('本轮推荐列表为空'));
+    await page.click('#backend-refresh');await idle(page);for(const turn of [6,7,8])await page.locator(`[data-history-turn="${turn}"] .backend-round > summary`).click();assert.ok((await page.locator('#messages').innerText()).includes('电影 ID 9'));assert.ok((await page.locator('#messages').innerText()).includes('不能当作空推荐'));assert.ok((await page.locator('#messages').innerText()).includes('本轮推荐列表为空'));
   });
   await scenario('four-field edit, null change, soft delete and deleted status filter',async()=>{
     await page.click('[data-page="memory"]');await page.click('[data-edit4="3"]');await page.selectOption('[name="sentiment"]','like');await page.selectOption('[name="seen"]','yes');await page.fill('[name="confidence"]','0.8');await page.selectOption('[name="layer"]','long');await page.click('#backend-edit button');await page.locator('#backend-modal-error').waitFor();assert.ok((await page.locator('#backend-modal-error').innerText()).includes('event'));assert.equal(s.memories[0].seen,'no');await page.selectOption('[name="layer"]','event');await page.click('#backend-edit button');await page.locator('#modal').waitFor({state:'hidden'});await idle(page);assert.equal(s.memories[0].seen,'yes');
     await page.click('[data-edit4="3"]');await page.click('#backend-edit button');await page.locator('#modal').waitFor({state:'hidden'});await idle(page);assert.ok((await page.locator('#backend-memory-change').innerText()).includes('无新增日志'));
     const originalHistory=JSON.stringify(s.history.get(72));await page.click('[data-remove4="3"]');await page.click('[data-delete4="3"]');await page.locator('#modal').waitFor({state:'hidden'});await idle(page);assert.equal(s.memories[0].status,'deleted');assert.equal(JSON.stringify(s.history.get(72)),originalHistory);assert.equal(await page.locator('[data-edit4]').count(),0);
-    await page.selectOption('#backend-memory-status','deleted');await idle(page);assert.ok((await page.locator('.memory-grid').innerText()).includes('deleted'));
+    await page.selectOption('#backend-memory-status','deleted');await idle(page);assert.ok((await page.locator('.memory-grid').innerText()).includes('已软删除'));assert.equal(await page.locator('.statistics .stat').count(),4);
   });
   await scenario('503 end failure prevents creation and retains original sid',async()=>{
     await page.click('[data-page="chat"]');s.failEnd=true;const count=calls.filter(c=>c.p==='/api/v1/sessions'&&c.method==='POST').length;await page.click('[data-b4="new"]');await idle(page);assert.equal(calls.filter(c=>c.p==='/api/v1/sessions'&&c.method==='POST').length,count);assert.equal(await page.locator('#backend-session').inputValue(),'72');
@@ -151,8 +151,8 @@ async function manualReplay(page){await page.click('[data-b4="retry"]');await pa
       await x.page.click('[data-b4="check"]');await idle(x.page);await x.page.reload();await idle(x.page);assert.equal(chatCalls(x).length,1);assert.equal(await x.page.locator('#backend-message').isDisabled(),true);assert.ok((await x.page.locator('section.backend-warning').innerText()).includes(original.request_id));await x.close();
     });
   }
-  await scenario('health real/unknown disables writes until Mock is explicitly confirmed',async()=>{
-    const x=await harness(browser,{existing:true});x.s.mode='real';await x.page.click('#backend-refresh');await x.page.waitForFunction(()=>document.querySelector('.subbar').textContent.includes('real'));assert.equal(await x.page.locator('#backend-message').isDisabled(),true);
+  await scenario('health real permits explicit writes; unknown disables writes',async()=>{
+    const x=await harness(browser,{existing:true});x.s.mode='real';await x.page.click('#backend-refresh');await x.page.waitForFunction(()=>document.querySelector('.subbar').textContent.includes('真实依赖模式'));assert.equal(await x.page.locator('#backend-message').isDisabled(),false);
     x.s.healthFail=true;await x.page.click('#backend-refresh');await x.page.waitForFunction(()=>document.querySelector('.subbar').textContent.includes('未知'));assert.equal(await x.page.locator('[data-b4="new"]').isDisabled(),true);
     x.s.healthFail=false;x.s.mode='mock';await x.page.click('#backend-refresh');await x.page.locator('#backend-message:enabled').waitFor();assert.equal(chatCalls(x).length,0);await x.close();
   });
@@ -168,6 +168,52 @@ async function manualReplay(page){await page.click('[data-b4="retry"]');await pa
     await x.page.locator('#message-input').waitFor();await x.page.click('[data-page="library"]');await x.page.locator('.feature-card').waitFor();assert.ok(await x.page.locator('.poster img').evaluate(img=>img.complete&&img.naturalWidth>0));await x.page.click('[data-page="watch"]');assert.ok((await x.page.locator('#view').innerText()).includes('观影清单'));assert.ok(!(await x.page.locator('#view').innerText()).includes('延迟响应'));
     await x.page.click('.orbit-avatar-trigger');await x.page.locator('#avatar-picker[open]').waitFor();await x.page.keyboard.press('Escape');assert.equal(await x.page.locator('.orbit-motion-toggle').count(),1);
     for(const viewport of [{width:1440,height:900},{width:375,height:812},{width:812,height:375}]){await x.page.setViewportSize(viewport);assert.ok(await x.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'demo overflow '+viewport.width);}await x.close();
+  });
+  await scenario('shared illustrated chat shell and help appear in backend4 and demo',async()=>{
+    const x=await harness(browser,{existing:true});
+    for(const selector of ['.page-head','.orbit-porthole','.chat-layout','.conversation','.recommend-panel','.orbit-welcome-guide'])assert.equal(await x.page.locator(selector).count(),1);
+    await x.page.click('#about');assert.ok((await x.page.locator('#modal').innerText()).includes('未决请求'));await x.page.click('[data-action="close"]');
+    await x.page.selectOption('#mode-select','demo');await x.page.locator('#message-input').waitFor();
+    for(const selector of ['.page-head','.orbit-porthole','.chat-layout','.conversation','.recommend-panel','.orbit-welcome-guide'])assert.equal(await x.page.locator(selector).count(),1);
+    await x.close();
+  });
+  await scenario('one chat refresh uses two GETs, keeps draft on refresh and clears it after acknowledgement',async()=>{
+    const x=await harness(browser,{existing:true});await x.page.fill('#backend-message','保留草稿');await x.page.reload();await idle(x.page);assert.equal(await x.page.inputValue('#backend-message'),'保留草稿');
+    const before=x.calls.length;await send(x.page,'成功发送');await x.page.locator('#backend-message:enabled').waitFor();
+    const calls=x.calls.slice(before);assert.equal(calls.filter(c=>c.method==='GET').length,2);assert.equal(chatCalls(x).length,1);assert.ok(calls.some(c=>c.search.includes('last_n=20')));assert.equal(await x.page.inputValue('#backend-message'),'');await x.close();
+  });
+  await scenario('500-turn history loads 20 then 40 through last_n; complete export never expands DOM',async()=>{
+    const x=await harness(browser,{existing:true});x.s.sessions[0].turn_count=500;
+    x.s.history.set(72,Array.from({length:500},(_,i)=>[f.history({message_id:i*2+1,turn_id:i+1,role:'user',text:'长会话'+i,strategy:null,recommendations:null,snapshot_status:'missing'}),f.history({message_id:i*2+2,turn_id:i+1})]).flat());
+    await x.page.click('#backend-refresh');await idle(x.page);assert.equal(await x.page.locator('[data-history-turn]').count(),40);assert.equal(await x.page.locator('[data-history-turn="1"]').count(),0);
+    const before=x.calls.length;await x.page.click('[data-b4="more"]');await idle(x.page);assert.equal(await x.page.locator('[data-history-turn]').count(),80);assert.equal(x.calls.slice(before).length,1);assert.ok(x.calls.at(-1).search.includes('last_n=40'));
+    const [download]=await Promise.all([x.page.waitForEvent('download'),x.page.click('[data-b4="export-history"]')]);await idle(x.page);const exported=JSON.parse(fs.readFileSync(await download.path(),'utf8'));
+    assert.equal(exported.messages.length,1000);assert.equal(await x.page.locator('[data-history-turn]').count(),80);assert.ok(!x.calls.at(-1).search.includes('last_n'));
+    await x.close();
+  });
+  await scenario('pending export contains original body and mode change never replays against another dependency',async()=>{
+    const x=await harness(browser,{existing:true});x.s.chatMode='network-before';await send(x.page,'待核查内容');await x.page.locator('[data-b4="retry"]:enabled').waitFor();const original=chatCalls(x)[0].b;
+    await x.page.selectOption('#backend-strategy','all');await x.page.locator('.backend-pending-center > summary').click();const [download]=await Promise.all([x.page.waitForEvent('download'),x.page.click('[data-b4="export-pending"]')]);
+    const exported=JSON.parse(fs.readFileSync(await download.path(),'utf8'));assert.deepEqual(exported.requests[0].body,original);assert.equal(exported.requests[0].meta.dependency_mode,'mock');
+    x.s.mode='real';await x.page.click('#backend-refresh');await idle(x.page);assert.equal(await x.page.locator('[data-b4="retry"]').count(),0);assert.equal(chatCalls(x).length,1);await x.close();
+  });
+  await scenario('another tab cannot write while first tab has a held request',async()=>{
+    const x=await harness(browser,{existing:true});x.s.chatMode='hold';await send(x.page,'跨标签页原请求');while(!x.s.release)await new Promise(resolve=>setTimeout(resolve,10));
+    const other=await x.context.newPage();await other.goto('http://127.0.0.1:8765/');await idle(other);const count=x.calls.filter(c=>c.method==='POST').length;
+    await other.click('[data-b4="new"]');await idle(other);assert.ok((await other.locator('#backend-notice').innerText()).includes('user_busy'));assert.equal(x.calls.filter(c=>c.method==='POST').length,count);
+    x.s.release();await x.page.locator('#backend-message:enabled').waitFor();assert.equal(chatCalls(x).length,1);await other.close();await x.close();
+  });
+  await scenario('configuring a different backend origin restores its own account and pending context',async()=>{
+    const x=await harness(browser,{existing:true});await x.page.locator('.backend-connection > summary').click();await x.page.fill('#backend-origin','https://example.com');await x.page.click('#backend-origin-form button');assert.ok((await x.page.locator('#backend-notice').innerText()).includes('invalid_origin'));assert.equal(await x.page.inputValue('#backend-session'),'72');await x.close();
+  });
+  await scenario('demo unknown chat survives reload, blocks changed content and manually replays the original ID',async()=>{
+    const x=await harness(browser,{existing:true});await x.page.selectOption('#mode-select','demo');await x.page.locator('#message-input').waitFor();
+    const sent=[];let lose=true;
+    await x.context.route('http://127.0.0.1:8765/api/v1/demo/sessions/demo-session/messages',async route=>{sent.push(route.request().postDataJSON());if(lose)return route.abort('failed');return route.fulfill({contentType:'application/json',body:JSON.stringify({reply:'原请求结果',recommendations:[],used_memory_ids:[],memory_changes:[]})});});
+    await x.page.fill('#message-input','演示未决消息');await x.page.click('#chat-form .send');await x.page.locator('[data-action="retry-pending"]:enabled').waitFor();const original=sent[0];
+    await x.page.reload();await x.page.locator('[data-action="retry-pending"]:enabled').waitFor();assert.equal(await x.page.locator('#message-input').isDisabled(),true);assert.ok((await x.page.locator('section.backend-warning').innerText()).includes(original.request_id));
+    await x.page.click('[data-action="check-pending"]');assert.equal(sent.length,1);lose=false;await x.page.click('[data-action="retry-pending"]');await x.page.click('[data-action="confirm-retry-demo"]');await x.page.locator('#message-input:enabled').waitFor();assert.deepEqual(sent,[original,original]);
+    await x.close();
   });
   console.log(`Browser contract doubles: ${scenarios}/${scenarios} scenarios passed. No real backend4 HTTP/CORS tests performed.`);
  }finally{await browser.close();}

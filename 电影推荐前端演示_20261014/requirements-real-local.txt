@@ -1,0 +1,11 @@
+# Python 3.12 local frontend integration environment; backend source remains pinned.
+requests==2.34.2
+python-dotenv==1.2.4
+charset-normalizer==3.5.2
+urllib3==2.8.0
+idna==3.20
+certifi==2026.10.19
+fastapi==0.141.1
+starlette==1.10.0
+uvicorn==0.54.0
+httpx==0.28.1

@@ -389,8 +389,37 @@ dialog .reason-caption { font-size:11px; }
 .backend-status{margin:12px 0}.backend-status dd{overflow-wrap:anywhere;margin:0 0 8px}.backend-status dt{font-weight:600}
 #backend-chat{display:grid;gap:12px}#backend-message{min-height:100px;padding:12px;border-radius:12px}
 #backend-edit{display:grid;gap:16px}body[data-mode="backend4"] button:disabled{opacity:.55;cursor:not-allowed}
-.backend-page pre,#modal pre{white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%;min-width:0}
+.backend-page pre,#modal pre,.backend-warning pre{white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%;min-width:0}
 .backend-receipts summary,.backend-status summary{cursor:pointer;overflow-wrap:anywhere}
 body[data-mode] .topbar{flex-wrap:wrap;height:auto;min-height:94px;padding-block:12px}
 body[data-mode] .top-actions{flex-wrap:wrap;max-width:100%;min-width:0}
+.subbar .orbit-subbar-tools{flex-shrink:0}.subbar [data-action="history"]{white-space:nowrap;min-height:44px;padding-inline:6px}
+body[data-mode] .mode-picker select{max-width:none;min-width:118px}
+@media(max-width:700px){.subbar{flex-wrap:wrap;gap:8px}.subbar>span{flex-basis:100%}.subbar .orbit-subbar-tools{margin-left:auto}}
 @media(max-width:700px){.mode-picker{font-size:12px}.backend-controls{margin:8px}.backend-page{padding:12px}.backend-controls form{width:100%}}
+/* Both modes use the same illustrated conversation and recommendation shell. */
+body[data-mode="backend4"] .backend-page{padding-top:12px}
+body[data-mode="backend4"] .backend-controls{max-width:1380px;border:1px solid var(--line);background:var(--surface);padding:12px 20px;border-radius:22px;font-size:13px}
+body[data-mode="backend4"] .backend-controls input,body[data-mode="backend4"] .backend-controls select,body[data-mode="backend4"] .backend-page select,body[data-mode="backend4"] .backend-page input{background:var(--surface-deep);color:var(--ink);border-color:var(--line);border-radius:12px}
+body[data-mode="backend4"] #backend-user{width:120px}
+body[data-mode="backend4"] .backend-session-bar{padding:12px 0;font-size:13px}
+body[data-mode="backend4"] .backend-message.msg{border:0;padding:0;background:transparent;border-radius:0;margin:0 0 24px}
+body[data-mode="backend4"] #backend-chat{display:block}
+body[data-mode="backend4"] #backend-message{border:0;background:transparent;min-height:90px;padding:12px 58px 12px 12px;resize:vertical}
+body[data-mode="backend4"] #backend-chat .composer-tools small{color:var(--muted);font-size:12px}
+.backend-history-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;padding-bottom:18px;color:var(--muted)}
+.backend-history-tools small{flex-basis:100%}
+.backend-connection{position:relative}.backend-connection form{padding-top:12px;max-width:100%}.backend-connection p{margin:8px 0 0}
+.backend-connection input{width:280px;max-width:100%}
+.backend-pending-center,.backend-receipts{margin:20px 0;padding:16px 20px;background:var(--surface);border:1px solid var(--line);border-radius:18px;overflow-wrap:anywhere}
+.backend-pending-center summary,.backend-history-tools button,.backend-round summary,.backend-connection summary{min-height:44px;cursor:pointer}
+.backend-capability-note{color:var(--muted);font-size:13px}
+.backend-page .backend-status,.backend-round{font-size:12px;color:var(--muted)}
+.backend-page .backend-status summary,.backend-round summary{min-height:32px}
+.backend-page .backend-round .feature-card{margin-top:12px}
+.backend-page .backend-movie-card{grid-template-columns:72px minmax(0,1fr);gap:14px}
+.backend-page .backend-poster{min-height:115px;aspect-ratio:auto;background:linear-gradient(150deg,var(--surface-soft),var(--surface-deep));border:1px solid var(--line);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px}
+.backend-poster .ui-icon{width:30px;height:30px;color:var(--lavender)}.backend-poster small{font-size:11px;color:var(--muted)}
+.backend-page .backend-movie-card .movie-body{min-width:0}.backend-page .backend-movie-card h3{overflow-wrap:anywhere}
+.backend-page .backend-movie-card small{color:var(--muted)}
+@media(max-width:700px){body[data-mode="backend4"] .backend-controls{margin:10px 14px;padding:14px;gap:10px}body[data-mode="backend4"] .backend-session-bar{gap:8px}body[data-mode="backend4"] .backend-session-bar label{width:100%}body[data-mode="backend4"] .backend-session-bar select{flex:1;min-width:0}.backend-connection{max-width:100%}.backend-connection input{width:100%}}

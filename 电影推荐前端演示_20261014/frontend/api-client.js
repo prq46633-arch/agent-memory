@@ -1,6 +1,12 @@
 'use strict';
 (function(root){
   const BACKEND4_ORIGIN='http://127.0.0.1:8000';
+  function backendOrigin(value){
+    let url;try{url=new URL(value);}catch{}
+    if(!url||url.protocol!=='http:'||!['127.0.0.1','localhost'].includes(url.hostname)||!url.port||url.origin!==value)
+      throw new ApiError(400,'invalid_origin','后端地址须为本机 HTTP 地址和端口，例如 http://127.0.0.1:8000');
+    return url.origin;
+  }
   class ApiError extends Error {
     constructor(status,code,message){super(message);Object.assign(this,{name:'ApiError',status,code});}
   }
@@ -109,7 +115,7 @@
   };
   class Backend4 {
     constructor(options={}){this.options={...options,credentials:'omit'};this.origin=(options.origin||BACKEND4_ORIGIN).replace(/\/$/,'');}
-    call(path,method,body,check){return request(this.origin+'/api/v1'+path,method,body,this.options).then(check);}
+    call(path,method,body,check,options={}){return request(this.origin+'/api/v1'+path,method,body,{...this.options,...options}).then(check);}
     health(){return this.call('/health','GET',undefined,response.health);}
     sessions(uid){return this.call(`/sessions?user_id=${integer(uid,'user_id')}`,'GET',undefined,v=>{response.sessions(v);validResponse(v.sessions.every(s=>s.user_id===uid),'会话归属');return v;});}
     session(uid,sid){integer(uid,'user_id');integer(sid,'session_id');return this.call(`/sessions/${sid}?user_id=${uid}`,'GET',undefined,v=>{response.session(v);validResponse(v.user_id===uid&&v.session_id===sid,'会话身份');return v;});}
@@ -121,7 +127,7 @@
     end(uid,sid){integer(uid,'user_id');integer(sid,'session_id');return this.call(`/sessions/${sid}/end`,'POST',{user_id:uid},v=>{response.end(v);validResponse(v.session_id===sid,'结束会话身份');return v;});}
     chat(body){
       validateChat(body);
-      return this.call('/chat','POST',body,v=>{response.chat(v);validResponse(v.request_id===body.request_id&&v.session_id===body.session_id&&v.strategy===body.strategy,'聊天身份');return v;});
+      return this.call('/chat','POST',body,v=>{response.chat(v);validResponse(v.request_id===body.request_id&&v.session_id===body.session_id&&v.strategy===body.strategy,'聊天身份');return v;},{timeout:this.options.chatTimeout??900000});
     }
     memories(uid,filters={}){
       integer(uid,'user_id');keys(filters,[],['status','layer','about']);const q=new URLSearchParams();
@@ -152,9 +158,44 @@
     set(key,value){this.storage.setItem(this.prefix+key,JSON.stringify(value));return value;}
     clear(key){this.storage.removeItem(this.prefix+key);}
     prepare(key,body){const existing=this.get(key);if(existing)return existing;return this.set(key,{...body,request_id:crypto.randomUUID()});}
-    complete(key,body,result){this.set('result:'+body.request_id,result);const pending=this.get(key);if(pending?.request_id===body.request_id)this.clear(key);}
+    entries(){return Array.from({length:this.storage.length||0},(_,i)=>this.storage.key(i)).filter(k=>k?.startsWith(this.prefix)).map(k=>[k.slice(this.prefix.length),this.get(k.slice(this.prefix.length))]);}
+    unresolved(){return this.entries().filter(([k,v])=>v&&(k==='create'||/^chat:\d+$/.test(k)||/^end:\d+$/.test(k))).map(([key,body])=>({key,body,meta:this.get(key.startsWith('chat:')?'chat-meta:'+key.slice(5):'meta:'+key)}));}
+    recovery(){return {format:'yingji-recovery-v1',origin:decodeURIComponent(this.prefix.split(':')[2]),exported_at:new Date().toISOString(),requests:this.unresolved()};}
+    // Only acknowledged responses are evicted. Unknown requests and their original bodies are never pruned.
+    prune(limit=80,perSession=20){
+      const entries=this.entries(),results=new Map(entries.filter(([k])=>k.startsWith('result:')).map(([k,v])=>[k.slice(7),v]));
+      let index=this.get('ack-index',[]).filter(id=>results.has(id));
+      for(const id of results.keys())if(!index.includes(id))index.push(id);
+      for(const [key,rows] of entries.filter(([k,v])=>/^results:\d+$/.test(k)&&Array.isArray(v))){
+        const keep=rows.slice(-perSession);this.set(key,keep);
+        for(const r of keep)if(!index.includes(r.request_id))index.push(r.request_id);
+      }
+      const keep=new Set(index.slice(-limit));
+      for(const id of index)if(!keep.has(id))this.clear('result:'+id);
+      for(const [key] of entries.filter(([k])=>/^results:\d+$/.test(k)))this.set(key,this.get(key,[]).filter(r=>keep.has(r.request_id)).slice(-perSession));
+      this.set('ack-index',index.slice(-limit));
+    }
+    complete(key,body,result){
+      this.prune(79);
+      this.set('result:'+body.request_id,result);
+      if(key.startsWith('chat:')){
+        const resultKey='results:'+key.slice(5),rows=this.get(resultKey,[]).filter(r=>r.request_id!==body.request_id);
+        this.set(resultKey,[...rows,result].slice(-20));
+      }
+      this.set('ack-index',[...this.get('ack-index',[]).filter(id=>id!==body.request_id),body.request_id]);
+      const pending=this.get(key);if(pending?.request_id===body.request_id)this.clear(key);
+    }
   }
   const stoppedCodes=new Set(['request_conflict','request_in_progress','request_failed','request_needs_recovery','stale_attempt','request_state_invalid','retry_disabled','turn_conflict','session_ended','response_too_large','registration_unknown','assistant_message_missing','invalid_stored_response','invalid_chat_result','chat_turn_error','chat_turn_failed','internal_error']);
+  class DemoRequests {
+    constructor(storage,user){if(!['demo','guest'].includes(user))throw new ApiError(400,'invalid_user_id','演示用户不合法');this.storage=storage;this.prefix='yingji:demo:'+user+':';}
+    get(key,fallback=null){const raw=this.storage.getItem(this.prefix+key);return raw===null?fallback:JSON.parse(raw);}
+    set(key,value){this.storage.setItem(this.prefix+key,JSON.stringify(value));return value;}
+    clear(key){this.storage.removeItem(this.prefix+key);}
+    prepare(sid,content){return this.get('pending:'+sid)||this.set('pending:'+sid,{session_id:sid,content,request_id:crypto.randomUUID()});}
+    complete(sid,body,result){this.set('last-ack',{body,result});if(this.get('pending:'+sid)?.request_id===body.request_id){this.clear('pending:'+sid);this.clear('pending-meta:'+sid);}}
+    recovery(){const keys=Array.from({length:this.storage.length||0},(_,i)=>this.storage.key(i)).filter(k=>k?.startsWith(this.prefix+'pending:'));return {format:'yingji-demo-recovery-v1',mode:'demo',requests:keys.map(k=>({body:JSON.parse(this.storage.getItem(k)),meta:this.get('pending-meta:'+k.slice((this.prefix+'pending:').length))}))};}
+  }
   function replayAllowed(error){
     if(!error)return true;
     if(error.status===409)return error.code==='user_busy';
@@ -176,6 +217,6 @@
     const status={0:'历史只供核对消息，无法确认请求终态。',400:'请修正输入，不自动重试。',404:'请刷新核对资源及归属。',409:'按实际 code 核查，不推断为重复成功。',413:'请④核查响应持久化状态。',500:'请④核查；不能推断已回滚。',503:'写入结果尚未确认；不自动重新生成。'};
     return `HTTP ${e.status??'—'} · ${e.code||'client_error'} · ${e.message} ${codes[e.code]||status[e.status]||''}`;
   }
-  const api={BACKEND4_ORIGIN,ApiError,integer,parseId,request,Backend4,Journal,enums,memoryStatuses,memoryFields,validateChat,response,replayAllowed,explain};
+  const api={BACKEND4_ORIGIN,backendOrigin,ApiError,integer,parseId,request,Backend4,Journal,DemoRequests,enums,memoryStatuses,memoryFields,validateChat,response,replayAllowed,explain};
   if(typeof module!=='undefined')module.exports=api;else root.MovieAPI=api;
 })(globalThis);

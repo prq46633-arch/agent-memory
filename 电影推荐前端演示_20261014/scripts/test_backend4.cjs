@@ -112,3 +112,48 @@ test('in_progress/recovery/failed/retry_disabled block POST replay; user_busy re
 test('network error retains unknown outcome',async()=>{await assert.rejects(request('/x','POST',{}, {fetcher:async()=>{throw Error('offline');}}),e=>e.status===0&&e.code==='network_error');});
 test('timeout retains unknown outcome',async()=>{await assert.rejects(request('/x','POST',{}, {timeout:5,fetcher:async(u,{signal})=>new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(Error('aborted'))))}),e=>e.status===0&&e.code==='timeout');});
 test('non-JSON response remains unconfirmed',async()=>{await assert.rejects(request('/x','POST',{}, {fetcher:async()=>new Response('oops')}),e=>e.status===200&&e.code==='invalid_response');});
+
+const {HistoryWindow}=require('../frontend/history-window.js');
+const {backendOrigin}=require('../frontend/api-client.js');
+test('history loads bounded suffixes and resets on session change',()=>{
+  const h=new HistoryWindow();assert.equal(h.limit,20);h.accept([f.history({turn_id:500})]);assert.equal(h.canLoadMore,true);
+  for(let i=0;i<30;i++)h.more();assert.equal(h.limit,200);assert.equal(h.canLoadMore,false);
+  h.reset();assert.equal(h.limit,20);h.accept([f.history({turn_id:1})]);assert.equal(h.canLoadMore,false);
+  h.reset();h.accept([]);assert.equal(h.canLoadMore,false);
+});
+for(const url of ['https://example.com','http://127.0.0.1:8000/path','http://user:secret@127.0.0.1:8000','file:///tmp/a','http://127.0.0.1:8000?x=1','http://127.0.0.1:8000/'])test('backend endpoint rejects '+url,()=>assert.throws(()=>backendOrigin(url)));
+test('local explicit real/mock endpoints accepted',()=>{assert.equal(backendOrigin('http://127.0.0.1:8002'),'http://127.0.0.1:8002');});
+test('receipt retention bounds acknowledged data and never drops unresolved original payloads',()=>{
+  const j=new Journal(storage(),15002),original=j.prepare('chat:999',{user_id:15002,session_id:999,message:'do not evict',strategy:'all'});
+  j.set('chat-meta:999',{error:{status:0,code:'timeout'},uncertain:true});
+  for(let i=0;i<150;i++){const b={...body(),session_id:i%4+1};j.set('chat:'+b.session_id,b);j.complete('chat:'+b.session_id,b,f.chat(b));}
+  assert.equal(j.entries().filter(([k])=>k.startsWith('result:')).length,80);
+  for(let sid=1;sid<=4;sid++)assert.ok(j.get('results:'+sid).length<=20);
+  assert.deepEqual(j.get('chat:999'),original);assert.equal(j.get('chat-meta:999').uncertain,true);
+});
+test('legacy duplicate receipts are pruned without resurrecting or clearing pending',()=>{
+  const j=new Journal(storage(),15002),rows=Array.from({length:100},()=>f.chat(body()));
+  j.set('results:72',rows);for(const r of rows)j.set('result:'+r.request_id,r);
+  const original=j.prepare('chat:72',body());j.prune();assert.equal(j.get('results:72').length,20);
+  assert.equal(j.entries().filter(([k])=>k.startsWith('result:')).length,80);assert.deepEqual(j.get('chat:72'),original);
+});
+test('recovery export retains exact original body, strategy, error and endpoint',()=>{
+  const j=new Journal(storage(),15002,'http://127.0.0.1:8002'),original=j.prepare('chat:72',body({message:' raw \n',strategy:'no'}));
+  j.set('chat-meta:72',{error:{status:503,code:'registration_unknown',message:'unknown'}});
+  const r=j.recovery();assert.equal(r.origin,'http://127.0.0.1:8002');assert.equal(r.format,'yingji-recovery-v1');assert.deepEqual(r.requests[0].body,original);assert.equal(r.requests[0].meta.error.code,'registration_unknown');
+});
+test('acknowledgement storage failure retains pending rather than pretending completion',()=>{
+  const j=new Journal(storage(),15002),b=j.prepare('chat:72',body());j.storage.setItem=()=>{throw Error('quota');};
+  assert.throws(()=>j.complete('chat:72',b,f.chat(b)),/quota/);assert.deepEqual(j.get('chat:72'),b);
+});
+test('long model wait can be configured without changing the pending request body',async()=>{
+  const b=body(),a=new Backend4({chatTimeout:5,fetcher:async(url,{signal})=>new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(Error('aborted'))))});
+  await assert.rejects(a.chat(b),e=>e.code==='timeout');assert.equal(b.strategy,'selective');
+});
+test('demo pending survives refresh and stays isolated from other user and backend4',()=>{
+  const {DemoRequests}=require('../frontend/api-client.js'),s=storage(),j=new DemoRequests(s,'demo'),b=j.prepare('demo-session','原消息');
+  assert.deepEqual(new DemoRequests(s,'demo').prepare('demo-session','changed'),b);
+  assert.equal(new DemoRequests(s,'guest').get('pending:demo-session'),null);assert.equal(new Journal(s,15002).get('chat:72'),null);
+  j.set('pending-meta:demo-session',{error:{code:'network_error'}});assert.deepEqual(j.recovery().requests[0].body,b);
+  j.complete('demo-session',b,{reply:'saved'});assert.equal(j.get('pending:demo-session'),null);
+});
