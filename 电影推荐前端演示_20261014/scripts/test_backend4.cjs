@@ -80,6 +80,41 @@ test('previous user-only pending migrates only to the fixed original API',()=>{
   const s=storage(),old=body();s.setItem('yingji:backend4:15002:chat:72',JSON.stringify(old));
   assert.equal(new Journal(s,15002,'http://other.invalid').get('chat:72'),null);assert.deepEqual(new Journal(s,15002).get('chat:72'),old);
 });
+
+test('all saved avatar choices coexist with journal pruning, pending recovery and acknowledgements',()=>{
+  const choices=['pioneer','captain','companion','cat','luna','nova','fox','rabbit','owl','sprout'];
+  for(const origin of ['http://127.0.0.1:8000','http://127.0.0.1:8002'])for(const avatar of choices){
+    const s=storage(),j=new Journal(s,15002,origin),original=j.prepare('chat:72',body({strategy:'no',message:' raw \n'}));
+    s.setItem(j.prefix+'avatar',avatar);
+    s.setItem(j.prefix+'future-appearance-setting','not JSON either');
+    j.set('chat-meta:72',{uncertain:true,error:{code:'network_error'}});
+    j.prune();
+    assert.deepEqual(new Journal(s,15002,origin).recovery().requests[0].body,original);
+    assert.ok(!j.entries().some(([key])=>['avatar','future-appearance-setting'].includes(key)));
+    assert.equal(s.getItem(j.prefix+'avatar'),avatar);
+    assert.equal(s.getItem(j.prefix+'future-appearance-setting'),'not JSON either');
+    j.complete('chat:72',original,f.chat(original));
+    assert.equal(j.get('chat:72'),null);assert.equal(j.get('result:'+original.request_id).request_id,original.request_id);
+    assert.equal(s.getItem(j.prefix+'avatar'),avatar);
+  }
+});
+
+test('legacy raw avatar and pending survive migration together without being rewritten',()=>{
+  const s=storage(),original=body();
+  s.setItem('yingji:backend4:15002:avatar','companion');
+  s.setItem('yingji:backend4:15002:chat:72',JSON.stringify(original));
+  const j=new Journal(s,15002);j.prune();
+  assert.deepEqual(j.recovery().requests[0].body,original);
+  assert.equal(s.getItem(j.prefix+'avatar'),'companion');
+  assert.equal(s.getItem('yingji:backend4:15002:avatar'),'companion');
+});
+
+test('malformed pending is never silently discarded or replaced by a fresh request',()=>{
+  const s=storage(),j=new Journal(s,15002);s.setItem(j.prefix+'chat:72','broken pending');
+  assert.throws(()=>j.unresolved(),SyntaxError);
+  assert.throws(()=>j.prepare('chat:72',body()),SyntaxError);
+  assert.equal(s.getItem(j.prefix+'chat:72'),'broken pending');
+});
 test('migration cannot overwrite newer pending or resurrect completed pending',()=>{
   const s=storage(),j=new Journal(s,15002),b=j.prepare('chat:72',{});s.setItem('yingji:backend4:15002:chat:72',JSON.stringify({request_id:'old'}));
   assert.deepEqual(new Journal(s,15002).get('chat:72'),b);j.complete('chat:72',b,{status:'success'});assert.equal(new Journal(s,15002).get('chat:72'),null);

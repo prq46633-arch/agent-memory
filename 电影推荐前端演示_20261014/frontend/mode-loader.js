@@ -2,7 +2,7 @@
 // A new document is a hard context boundary: no old response can update a new mode/user.
 (function(){
   const view=document.querySelector('#view');
-  const build=document.documentElement.dataset.appBuild||'boot-20261029-1';
+  const build=document.documentElement.dataset.appBuild||'boot-20261029-2';
   let finished=false,timer,observer;
   function cleanup(){
     clearTimeout(timer);observer?.disconnect();

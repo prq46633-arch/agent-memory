@@ -158,7 +158,15 @@
     set(key,value){this.storage.setItem(this.prefix+key,JSON.stringify(value));return value;}
     clear(key){this.storage.removeItem(this.prefix+key);}
     prepare(key,body){const existing=this.get(key);if(existing)return existing;return this.set(key,{...body,request_id:crypto.randomUUID()});}
-    entries(){return Array.from({length:this.storage.length||0},(_,i)=>this.storage.key(i)).filter(k=>k?.startsWith(this.prefix)).map(k=>[k.slice(this.prefix.length),this.get(k.slice(this.prefix.length))]);}
+    entries(){
+      // The account prefix also holds raw appearance strings such as avatar="companion".
+      // Decode only journal-owned records. Never reinterpret or remove other components' data.
+      const fixed=new Set(['migration:v1','session','strategy','create','ack-index','memory-view','memory-activity','recommendation-form']);
+      const owned=key=>fixed.has(key)||/^(?:draft|chat|chat-meta|end|ended|results|meta|result|rejected):[\s\S]+$/.test(key);
+      return Array.from({length:this.storage.length||0},(_,i)=>this.storage.key(i))
+        .filter(key=>key?.startsWith(this.prefix)).map(key=>key.slice(this.prefix.length))
+        .filter(owned).map(key=>[key,this.get(key)]);
+    }
     unresolved(){return this.entries().filter(([k,v])=>v&&(k==='create'||/^chat:\d+$/.test(k)||/^end:\d+$/.test(k))).map(([key,body])=>({key,body,meta:this.get(key.startsWith('chat:')?'chat-meta:'+key.slice(5):'meta:'+key)}));}
     recovery(){return {format:'yingji-recovery-v1',origin:decodeURIComponent(this.prefix.split(':')[2]),exported_at:new Date().toISOString(),requests:this.unresolved()};}
     // Only acknowledged responses are evicted. Unknown requests and their original bodies are never pruned.
