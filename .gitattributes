@@ -1,0 +1,5 @@
+# Preserve the exact approved producer bytes on Windows checkouts.
+/src/__init__.py text eol=lf
+/src/memory_extractor/__init__.py text eol=lf
+/src/memory_extractor/extractor.py text eol=lf
+/src/memory_extractor/llm_utils.py text eol=lf

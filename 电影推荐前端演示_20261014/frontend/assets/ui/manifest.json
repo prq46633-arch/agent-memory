@@ -1,0 +1,122 @@
+[
+  {
+    "file": "01-data-crystal.png",
+    "source": "D:\\课程作业\\agent memory\\output\\space-ui-v1\\01-data-crystal.png",
+    "group": "space-ui-v1"
+  },
+  {
+    "file": "02-discovery-scan.png",
+    "source": "D:\\课程作业\\agent memory\\output\\space-ui-v1\\02-discovery-scan.png",
+    "group": "space-ui-v1"
+  },
+  {
+    "file": "03-guardian-shield.png",
+    "source": "D:\\课程作业\\agent memory\\output\\space-ui-v1\\03-guardian-shield.png",
+    "group": "space-ui-v1"
+  },
+  {
+    "file": "04-ai-companion.png",
+    "source": "D:\\课程作业\\agent memory\\output\\space-ui-v1\\04-ai-companion.png",
+    "group": "space-ui-v1"
+  },
+  {
+    "file": "05-astral-navigator.png",
+    "source": "D:\\课程作业\\agent memory\\output\\space-ui-v1\\05-astral-navigator.png",
+    "group": "space-ui-v1"
+  },
+  {
+    "file": "06-orbital-guardian.png",
+    "source": "D:\\课程作业\\agent memory\\output\\space-ui-v1\\06-orbital-guardian.png",
+    "group": "space-ui-v1"
+  },
+  {
+    "file": "07-stellar-map.png",
+    "source": "D:\\课程作业\\agent memory\\output\\space-ui-v2\\07-stellar-map.png",
+    "group": "space-ui-v2"
+  },
+  {
+    "file": "08-mission-badge.png",
+    "source": "D:\\课程作业\\agent memory\\output\\space-ui-v2\\08-mission-badge.png",
+    "group": "space-ui-v2"
+  },
+  {
+    "file": "09-relay-satellite.png",
+    "source": "D:\\课程作业\\agent memory\\output\\space-ui-v2\\09-relay-satellite.png",
+    "group": "space-ui-v2"
+  },
+  {
+    "file": "10-data-vault-pod.png",
+    "source": "D:\\课程作业\\agent memory\\output\\space-ui-v2\\10-data-vault-pod.png",
+    "group": "space-ui-v2"
+  },
+  {
+    "file": "11-alien-landing.png",
+    "source": "D:\\课程作业\\agent memory\\output\\space-ui-v2\\11-alien-landing.png",
+    "group": "space-ui-v2"
+  },
+  {
+    "file": "12-signal-connection.png",
+    "source": "D:\\课程作业\\agent memory\\output\\space-ui-v2\\12-signal-connection.png",
+    "group": "space-ui-v2"
+  },
+  {
+    "file": "01-chat-welcome.png",
+    "source": "D:\\课程作业\\agent memory\\output\\space-ui-v3\\01-chat-welcome.png",
+    "group": "space-ui-v3"
+  },
+  {
+    "file": "02-memory-archive.png",
+    "source": "D:\\课程作业\\agent memory\\output\\space-ui-v3\\02-memory-archive.png",
+    "group": "space-ui-v3"
+  },
+  {
+    "file": "03-watchlist-tickets.png",
+    "source": "D:\\课程作业\\agent memory\\output\\space-ui-v3\\03-watchlist-tickets.png",
+    "group": "space-ui-v3"
+  },
+  {
+    "file": "04-recommendation-evidence.png",
+    "source": "D:\\课程作业\\agent memory\\output\\space-ui-v3\\04-recommendation-evidence.png",
+    "group": "space-ui-v3"
+  },
+  {
+    "file": "05-search-empty.png",
+    "source": "D:\\课程作业\\agent memory\\output\\space-ui-v3\\05-search-empty.png",
+    "group": "space-ui-v3"
+  },
+  {
+    "file": "06-curating-movies.png",
+    "source": "D:\\课程作业\\agent memory\\output\\space-ui-v3\\06-curating-movies.png",
+    "group": "space-ui-v3"
+  },
+  {
+    "file": "icons-core.png",
+    "source": "D:\\课程作业\\agent memory\\outputs\\ui_image_studies_20261023\\01_UI图标试稿.png",
+    "group": "ui_image_studies"
+  },
+  {
+    "file": "portraits.png",
+    "source": "D:\\课程作业\\agent memory\\outputs\\ui_image_studies_20261023\\02_头像试稿.png",
+    "group": "ui_image_studies"
+  },
+  {
+    "file": "cinema-guide.png",
+    "source": "D:\\课程作业\\agent memory\\outputs\\ui_image_studies_20261023\\03_电影助手角色.png",
+    "group": "ui_image_studies"
+  },
+  {
+    "file": "icons-tools.png",
+    "source": "D:\\课程作业\\agent memory\\outputs\\ui_image_studies_20261023\\04_补充UI图标.png",
+    "group": "ui_image_studies"
+  },
+  {
+    "file": "icons-navigation.png",
+    "source": "D:\\课程作业\\agent memory\\outputs\\ui_image_studies_20261023\\05_电影导航图标_10枚.png",
+    "group": "ui_image_studies"
+  },
+  {
+    "file": "icons-actions.png",
+    "source": "D:\\课程作业\\agent memory\\outputs\\ui_image_studies_20261023\\06_界面操作图标_10枚.png",
+    "group": "ui_image_studies"
+  }
+]

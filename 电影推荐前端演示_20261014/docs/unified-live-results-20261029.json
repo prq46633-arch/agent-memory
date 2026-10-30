@@ -1,0 +1,75 @@
+{
+  "date": "2026-10-29T03:09:46.729Z",
+  "transport": "real HTTP/browser; no interception",
+  "checks": [
+    {
+      "name": "current demo and backend Mock health, served assets match working files",
+      "status": "passed"
+    },
+    {
+      "name": "create real isolated test session and seed 45 actual Mock chat turns",
+      "status": "passed"
+    },
+    {
+      "name": "actual completed replay, fingerprint conflict, invalid strategy and missing session",
+      "status": "passed"
+    },
+    {
+      "name": "backend4 shared illustrated shell and recent 20 turns in the real browser",
+      "status": "passed"
+    },
+    {
+      "name": "chat has one POST plus two GETs and clears only its acknowledged pending",
+      "status": "passed"
+    },
+    {
+      "name": "real history expansion and full download keep DOM bounded",
+      "status": "passed"
+    },
+    {
+      "name": "history drawer and help use the common controls",
+      "status": "passed"
+    },
+    {
+      "name": "backend4 mobile, landscape, enlarged text and reduced motion",
+      "status": "passed"
+    },
+    {
+      "name": "demo retains illustrated welcome, actual recommendation and avatar",
+      "status": "passed"
+    },
+    {
+      "name": "demo library, posters, want-to-watch and memory entry remain functional",
+      "status": "passed"
+    },
+    {
+      "name": "demo actual 25-turn history returns bounded suffix and complete export",
+      "status": "passed"
+    },
+    {
+      "name": "ended backend session stays readable and test browser has no JavaScript errors",
+      "status": "passed"
+    },
+    {
+      "name": "actual browser four-field memory edit and soft delete preserve backend history",
+      "status": "passed"
+    }
+  ],
+  "page_errors": [],
+  "observations": {
+    "chat_requests": [
+      {
+        "method": "POST",
+        "url": "http://127.0.0.1:8000/api/v1/chat"
+      },
+      {
+        "method": "GET",
+        "url": "http://127.0.0.1:8000/api/v1/users/2026102907/memories?status=active"
+      },
+      {
+        "method": "GET",
+        "url": "http://127.0.0.1:8000/api/v1/sessions/4/messages?user_id=2026102907&last_n=20"
+      }
+    ]
+  }
+}

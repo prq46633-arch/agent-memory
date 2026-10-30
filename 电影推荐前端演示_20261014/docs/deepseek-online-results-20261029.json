@@ -1,0 +1,480 @@
+{
+  "date": "2026-10-29T04:17:02.742Z",
+  "frontend_code_commit": "d9d1bddfbedad98ba3f712b1a6be1a30914e580b",
+  "backend_origin": "http://127.0.0.1:8002",
+  "model": "deepseek-chat",
+  "status": "passed",
+  "transport": "actual DeepSeek and local backend HTTP; no interception or synthetic successful responses",
+  "initial_failure": {
+    "chat_status": {
+      "status": 500,
+      "code": "chat_turn_failed",
+      "message": "服务暂时无法完成请求。"
+    },
+    "provider_status": 401,
+    "request_id": "99a4b34b-ce62-48d8-8dda-80461a9b0ae2",
+    "read_only_ledger_state": "failed",
+    "original_materials_preserved": true
+  },
+  "credential_repair": {
+    "extra_characters_removed_locally": true,
+    "provider_status": 200,
+    "expected_json": true,
+    "service_restarted_with_resume": true
+  },
+  "evaluation": {
+    "case_count": 6,
+    "passed": 6,
+    "successful_new_chat_turns": 12,
+    "identical_completed_replays": 6,
+    "latency_ms": {
+      "min": 1946,
+      "max": 2488,
+      "median": 2115.0
+    },
+    "replay_ms": {
+      "min": 14,
+      "max": 31
+    },
+    "cases": [
+      {
+        "name": "positive_preference",
+        "strategy": "no",
+        "user_id": 17932474229260,
+        "session_id": 3,
+        "status": "passed",
+        "checks": {
+          "seed_completed": true,
+          "preference_extracted": true,
+          "saved": true,
+          "recommendations_present": true,
+          "reference_integrity": true,
+          "no_memory": true,
+          "historical_memory_used": null,
+          "historical_preference": null,
+          "completed_replay": true
+        },
+        "elapsed_ms": 2108,
+        "replay_ms": 20,
+        "used_memory_ids": [],
+        "recommendations": [
+          {
+            "movie_id": 68954,
+            "title": "Up",
+            "year": 2009,
+            "genres": [
+              "Adventure",
+              "Animation",
+              "Children",
+              "Drama"
+            ],
+            "reason": "一部广受好评的冒险动画家庭片，故事温暖、情感真挚，适合想要轻松又有深度的观影选择。",
+            "used_memory_ids": []
+          },
+          {
+            "movie_id": 3364,
+            "title": "Asphalt Jungle, The",
+            "year": 1950,
+            "genres": [
+              "Crime",
+              "Film-Noir"
+            ],
+            "reason": "经典黑色犯罪片，节奏紧凑、氛围鲜明，适合偏好犯罪与黑色电影风格的观众。",
+            "used_memory_ids": []
+          },
+          {
+            "movie_id": 7293,
+            "title": "50 First Dates",
+            "year": 2004,
+            "genres": [
+              "Comedy",
+              "Romance"
+            ],
+            "reason": "轻松浪漫喜剧，设定有趣、观感愉快，适合想要不费力的娱乐型电影。",
+            "used_memory_ids": []
+          }
+        ]
+      },
+      {
+        "name": "positive_preference",
+        "strategy": "all",
+        "user_id": 17932474229261,
+        "session_id": 5,
+        "status": "passed",
+        "checks": {
+          "seed_completed": true,
+          "preference_extracted": true,
+          "saved": true,
+          "recommendations_present": true,
+          "reference_integrity": true,
+          "no_memory": null,
+          "historical_memory_used": true,
+          "historical_preference": true,
+          "completed_replay": true
+        },
+        "elapsed_ms": 2313,
+        "replay_ms": 15,
+        "used_memory_ids": [
+          2
+        ],
+        "recommendations": [
+          {
+            "movie_id": 4553,
+            "title": "They Live",
+            "year": 1988,
+            "genres": [
+              "Action",
+              "Sci-Fi",
+              "Thriller"
+            ],
+            "reason": "你偏好科幻片，这部结合了科幻、动作与惊悚元素，符合你的口味。",
+            "used_memory_ids": [
+              2
+            ]
+          },
+          {
+            "movie_id": 54771,
+            "title": "Invasion, The",
+            "year": 2007,
+            "genres": [
+              "Action",
+              "Drama",
+              "Horror",
+              "Sci-Fi",
+              "Thriller"
+            ],
+            "reason": "这是一部科幻惊悚片，契合你对科幻类型的喜好。",
+            "used_memory_ids": [
+              2
+            ]
+          },
+          {
+            "movie_id": 100302,
+            "title": "Upside Down",
+            "year": 2012,
+            "genres": [
+              "Drama",
+              "Romance",
+              "Sci-Fi"
+            ],
+            "reason": "科幻背景下的爱情剧情片，符合你对科幻片的偏好。",
+            "used_memory_ids": [
+              2
+            ]
+          }
+        ]
+      },
+      {
+        "name": "positive_preference",
+        "strategy": "selective",
+        "user_id": 17932474229262,
+        "session_id": 7,
+        "status": "passed",
+        "checks": {
+          "seed_completed": true,
+          "preference_extracted": true,
+          "saved": true,
+          "recommendations_present": true,
+          "reference_integrity": true,
+          "no_memory": null,
+          "historical_memory_used": true,
+          "historical_preference": true,
+          "completed_replay": true
+        },
+        "elapsed_ms": 2122,
+        "replay_ms": 25,
+        "used_memory_ids": [
+          3
+        ],
+        "recommendations": [
+          {
+            "movie_id": 4553,
+            "title": "They Live",
+            "year": 1988,
+            "genres": [
+              "Action",
+              "Sci-Fi",
+              "Thriller"
+            ],
+            "reason": "A sci-fi thriller that matches your stated liking for sci-fi, blending action with a genre-appropriate premise.",
+            "used_memory_ids": [
+              3
+            ]
+          },
+          {
+            "movie_id": 160565,
+            "title": "The Purge: Election Year",
+            "year": 2016,
+            "genres": [
+              "Action",
+              "Horror",
+              "Sci-Fi"
+            ],
+            "reason": "An action-horror film with a sci-fi element, aligning with your sci-fi preference while adding a different genre mix.",
+            "used_memory_ids": [
+              3
+            ]
+          },
+          {
+            "movie_id": 100302,
+            "title": "Upside Down",
+            "year": 2012,
+            "genres": [
+              "Drama",
+              "Romance",
+              "Sci-Fi"
+            ],
+            "reason": "A sci-fi romance drama that fits your interest in sci-fi and offers a distinct tone from the other picks.",
+            "used_memory_ids": [
+              3
+            ]
+          }
+        ]
+      },
+      {
+        "name": "negative_preference",
+        "strategy": "no",
+        "user_id": 17932474229263,
+        "session_id": 9,
+        "status": "passed",
+        "checks": {
+          "seed_completed": true,
+          "preference_extracted": true,
+          "saved": true,
+          "recommendations_present": true,
+          "reference_integrity": true,
+          "no_memory": true,
+          "historical_memory_used": null,
+          "historical_preference": null,
+          "completed_replay": true
+        },
+        "elapsed_ms": 2488,
+        "replay_ms": 14,
+        "used_memory_ids": [],
+        "recommendations": [
+          {
+            "movie_id": 68954,
+            "title": "Up",
+            "year": 2009,
+            "genres": [
+              "Adventure",
+              "Animation",
+              "Children",
+              "Drama"
+            ],
+            "reason": "一部广受好评的冒险动画家庭片，故事温暖、情感真挚，适合想要轻松又有深度的观影选择。",
+            "used_memory_ids": []
+          },
+          {
+            "movie_id": 3364,
+            "title": "Asphalt Jungle, The",
+            "year": 1950,
+            "genres": [
+              "Crime",
+              "Film-Noir"
+            ],
+            "reason": "经典黑色犯罪片，节奏紧凑、氛围鲜明，适合喜欢犯罪与黑色电影风格的观众。",
+            "used_memory_ids": []
+          },
+          {
+            "movie_id": 55280,
+            "title": "Lars and the Real Girl",
+            "year": 2007,
+            "genres": [
+              "Comedy",
+              "Drama"
+            ],
+            "reason": "融合喜剧与剧情的独特作品，基调温和、人物刻画细腻，适合偏好轻松但带情感层次的故事。",
+            "used_memory_ids": []
+          }
+        ]
+      },
+      {
+        "name": "negative_preference",
+        "strategy": "all",
+        "user_id": 17932474229264,
+        "session_id": 11,
+        "status": "passed",
+        "checks": {
+          "seed_completed": true,
+          "preference_extracted": true,
+          "saved": true,
+          "recommendations_present": true,
+          "reference_integrity": true,
+          "no_memory": null,
+          "historical_memory_used": true,
+          "historical_preference": true,
+          "completed_replay": true
+        },
+        "elapsed_ms": 2065,
+        "replay_ms": 31,
+        "used_memory_ids": [
+          5
+        ],
+        "recommendations": [
+          {
+            "movie_id": 3364,
+            "title": "Asphalt Jungle, The",
+            "year": 1950,
+            "genres": [
+              "Crime",
+              "Film-Noir"
+            ],
+            "reason": "一部经典的犯罪/黑色电影，适合偏好非恐怖类型、想欣赏扎实剧情与氛围的观众。",
+            "used_memory_ids": [
+              5
+            ]
+          },
+          {
+            "movie_id": 93838,
+            "title": "The Raid: Redemption",
+            "year": 2011,
+            "genres": [
+              "Action",
+              "Crime"
+            ],
+            "reason": "动作犯罪片，节奏紧凑，可作为避开恐怖元素的类型片选择。",
+            "used_memory_ids": [
+              5
+            ]
+          },
+          {
+            "movie_id": 55280,
+            "title": "Lars and the Real Girl",
+            "year": 2007,
+            "genres": [
+              "Comedy",
+              "Drama"
+            ],
+            "reason": "喜剧剧情片，基调温和，符合避开恐怖片的口味。",
+            "used_memory_ids": [
+              5
+            ]
+          }
+        ]
+      },
+      {
+        "name": "negative_preference",
+        "strategy": "selective",
+        "user_id": 17932474229265,
+        "session_id": 13,
+        "status": "passed",
+        "checks": {
+          "seed_completed": true,
+          "preference_extracted": true,
+          "saved": true,
+          "recommendations_present": true,
+          "reference_integrity": true,
+          "no_memory": null,
+          "historical_memory_used": true,
+          "historical_preference": true,
+          "completed_replay": true
+        },
+        "elapsed_ms": 1946,
+        "replay_ms": 18,
+        "used_memory_ids": [
+          6
+        ],
+        "recommendations": [
+          {
+            "movie_id": 3364,
+            "title": "Asphalt Jungle, The",
+            "year": 1950,
+            "genres": [
+              "Crime",
+              "Film-Noir"
+            ],
+            "reason": "一部经典的犯罪/黑色电影，适合偏好紧张、风格化叙事而不想看恐怖片的观众。",
+            "used_memory_ids": [
+              6
+            ]
+          },
+          {
+            "movie_id": 93838,
+            "title": "The Raid: Redemption",
+            "year": 2011,
+            "genres": [
+              "Action",
+              "Crime"
+            ],
+            "reason": "节奏紧凑的动作犯罪片，提供强烈刺激感，同时避开你明确不喜欢的恐怖类型。",
+            "used_memory_ids": [
+              6
+            ]
+          },
+          {
+            "movie_id": 103980,
+            "title": "Blue Jasmine",
+            "year": 2013,
+            "genres": [
+              "Drama"
+            ],
+            "reason": "以角色驱动的剧情片，适合想要严肃、表演扎实的观影体验，且不含恐怖元素。",
+            "used_memory_ids": [
+              6
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "browser": {
+    "status": "passed",
+    "checks": [
+      {
+        "name": "real dependency service and original Mock both remain available",
+        "status": "passed"
+      },
+      {
+        "name": "actual browser reads ended real history, unknown execution states and real memory",
+        "status": "passed"
+      },
+      {
+        "name": "new session gets a fresh backend ID and independent creation request",
+        "status": "passed"
+      },
+      {
+        "name": "actual same-session no chat, saved cards and cleared matching pending",
+        "status": "passed"
+      },
+      {
+        "name": "actual same-session all chat, saved cards and cleared matching pending",
+        "status": "passed"
+      },
+      {
+        "name": "actual same-session selective chat, saved cards and cleared matching pending",
+        "status": "passed"
+      },
+      {
+        "name": "refresh restores session, all three receipts and real extracted memory",
+        "status": "passed"
+      },
+      {
+        "name": "mode switch preserves demo library and restores isolated real session",
+        "status": "passed"
+      },
+      {
+        "name": "ending real session retains history and no browser JavaScript errors",
+        "status": "passed"
+      }
+    ],
+    "user_id": 17932474229261,
+    "session_id": 14,
+    "chat_strategies": [
+      "no",
+      "all",
+      "selective"
+    ],
+    "successful_new_chat_turns": 3,
+    "page_errors": [],
+    "remaining_pending": {}
+  },
+  "limitations": [
+    "Two fixed preferences, six independent user/strategy cases; not a statistical quality ranking",
+    "No-memory is a baseline, not scored against historical preferences",
+    "Genres checked against returned metadata; no duration, external search, or human reason-quality score",
+    "One positive/selective case returned English reasons for Chinese input",
+    "No repeated-trial ranking, large memory set, user satisfaction, token cost, or external movie factuality evaluation"
+  ],
+  "backend_source_modified": false
+}

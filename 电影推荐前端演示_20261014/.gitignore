@@ -1,0 +1,12 @@
+.venv/
+.venv-real/
+local-real/
+__pycache__/
+*.py[cod]
+.env
+.env.*
+!.env.example
+*.log
+/data/*
+/outputs/recommendation_policy_20261030/
+/outputs/
