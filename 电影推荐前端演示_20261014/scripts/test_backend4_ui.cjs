@@ -86,8 +86,8 @@ if(require.main===module)(async()=>{
  const browser=await chromium.launch({headless:true,...(process.env.BROWSER_CHANNEL?{channel:process.env.BROWSER_CHANNEL}:{})});
  try{
   const h=await harness(browser),{page,s,calls}=h;
-  await scenario('unknown test user shows 404 and can explicitly create an unwrapped Session',async()=>{
-    assert.ok((await page.locator('#backend-notice').innerText()).includes('user_not_found'));await page.click('[data-b4="new"]');await page.locator('#backend-message:enabled').waitFor();assert.equal(s.sessions[0].session_id,72);assert.equal(Object.keys(s.sessions[0]).length,6);
+  await scenario('a new user sees first-session guidance and can explicitly create an unwrapped Session',async()=>{
+    assert.ok((await page.locator('#backend-notice').innerText()).includes('first picks'));await page.click('[data-b4="new"]');await page.locator('#backend-message:enabled').waitFor();assert.equal(s.sessions[0].session_id,72);assert.equal(Object.keys(s.sessions[0]).length,6);
   });
   await scenario('no/all/selective in one real returned session, untrimmed message preserved',async()=>{
     for(const strategy of ['no','all','selective']){await page.selectOption('#backend-strategy',strategy);await send(page,' 电影 '+strategy+' \n');await page.locator('#backend-message:enabled').waitFor();}

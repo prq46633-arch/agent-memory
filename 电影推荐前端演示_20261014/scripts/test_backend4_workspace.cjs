@@ -12,8 +12,38 @@ function seed(x){
 }
 (async()=>{
  const browser=await chromium.launch({headless:true,channel:process.env.BROWSER_CHANNEL||'msedge'});
- async function scenario(name,fn){const x=await harness(browser,{existing:true});try{await fn(x);passed++;console.log('PASS '+name);}finally{await x.close();}}
+ async function scenario(name,fn,options={existing:true}){const x=await harness(browser,options);try{await fn(x);passed++;console.log('PASS '+name);}finally{await x.close();}}
  try{
+  await scenario('new session acknowledgements remain stored but are not rendered or exported as chat confirmations',async x=>{
+   const {page}=x;await page.click('[data-b4="new"]');await idle(page);
+   const created=x.calls.find(c=>c.method==='POST'&&c.p==='/api/v1/sessions'),prefix='yingji:backend4:'+encodeURIComponent('http://127.0.0.1:8000')+':15002:';
+   const stored=()=>page.evaluate(({prefix,id})=>({result:JSON.parse(localStorage.getItem(prefix+'result:'+id)),index:JSON.parse(localStorage.getItem(prefix+'ack-index'))}),{prefix,id:created.b.request_id});
+   const before=await stored();assert.equal(before.result.session_id,72);assert.ok(before.index.includes(created.b.request_id));
+   for(const reload of [false,true]){
+    if(reload){await page.reload();await idle(page);}
+    const count=writes(x).length;await page.click('[data-b4="activity"]');await idle(page);
+    assert.equal(await modal(page).isVisible(),true,await page.locator('#backend-notice').innerText());
+    assert.ok((await modal(page).innerText()).includes('Chat confirmations · 0'));
+    const activity=await downloaded(page,'#modal [data-b4="export-activity"]');assert.deepEqual(activity.chat,[]);assert.equal(activity.user_id,15002);assert.equal(activity.origin,'http://127.0.0.1:8000');
+    const recovery=await downloaded(page,'#modal [data-b4="export-pending"]');assert.deepEqual(recovery.requests,[]);assert.equal(writes(x).length,count);await closeDialog(page);
+   }
+   assert.deepEqual(await stored(),before);assert.equal(writes(x).length,1);
+  },{existing:false});
+  await scenario('mixed creation, partial chat, memory edit and end receipts survive reload with correct exports',async x=>{
+   const {page}=x;await page.click('[data-b4="new"]');await idle(page);x.s.chatMode='partial';await send(page,'Partial chat after session creation');await idle(page);
+   await page.click('[data-page="memory"]');await page.click('[data-edit4="3"]');await page.fill('[name="confidence"]','0.81');await page.fill('[name="reason"]','Activity regression correction');await page.click('#backend-edit button');await modal(page).waitFor({state:'hidden'});await idle(page);
+   await page.click('[data-b4="new"]');await idle(page);await page.reload();await idle(page);
+   const before=writes(x).length;await page.click('[data-b4="activity"]');await idle(page);assert.equal(await modal(page).isVisible(),true,await page.locator('#backend-notice').innerText());
+   const data=await downloaded(page,'#modal [data-b4="export-activity"]');assert.equal(data.chat.length,1);assert.equal(data.chat[0].status,'partial_success');assert.equal(data.chat[0].write_status.memory_usage,'unknown');assert.equal(data.mutations.length,1);assert.equal(data.mutations[0].result.change.reason,'Activity regression correction');assert.equal(Object.keys(data.mutations[0].result.change).length,8);assert.equal(data.ends.length,1);assert.equal(Object.keys(data.ends[0].changes[0]).length,5);assert.equal(data.pending.length,0);
+   const recovery=await downloaded(page,'#modal [data-b4="export-pending"]');assert.equal(recovery.requests.length,0);assert.equal(writes(x).length,before);await closeDialog(page);
+   await page.fill('#backend-user','15003');await page.click('#backend-user-form button');await idle(page);await page.click('[data-b4="activity"]');await idle(page);const other=await downloaded(page,'#modal [data-b4="export-activity"]');assert.equal(other.user_id,15003);assert.equal(other.chat.length,0);assert.equal(other.mutations.length,0);
+  },{existing:false});
+  await scenario('creation acknowledgements do not block export of an unknown original chat request',async x=>{
+   const {page}=x;await page.click('[data-b4="new"]');await idle(page);x.s.chatMode='network-after';await send(page,'Original pending after creation');await page.locator('[data-b4="retry"]:enabled').waitFor();const original=x.calls.find(c=>c.p==='/api/v1/chat').b;
+   await page.reload();await idle(page);const before=writes(x).length;await page.click('[data-b4="activity"]');await idle(page);assert.equal(await modal(page).isVisible(),true,await page.locator('#backend-notice').innerText());
+   const data=await downloaded(page,'#modal [data-b4="export-activity"]');assert.equal(data.chat.length,0);assert.equal(data.pending.length,1);assert.deepEqual(data.pending[0].body,original);
+   const recovery=await downloaded(page,'#modal [data-b4="export-pending"]');assert.deepEqual(recovery.requests[0].body,original);assert.equal(writes(x).length,before);assert.equal(x.calls.filter(c=>c.p==='/api/v1/chat').length,1);
+  },{existing:false});
   await scenario('capabilities, lifecycle and strategy guide explain real limits without issuing writes',async x=>{
    const {page}=x,before=x.calls.length;
    await page.click('[data-b4="capabilities"]');await modal(page).waitFor();

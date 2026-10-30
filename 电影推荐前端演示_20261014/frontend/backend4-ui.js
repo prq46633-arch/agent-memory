@@ -32,7 +32,10 @@
   }
   function activityData(){
     const entries=journal?.entries()||[],index=journal?.get('ack-index',[])||[];
-    return {chat:index.map(id=>journal.get('result:'+id)).filter(Boolean),mutations:journal?.get('memory-activity',[])||[],ends:entries.filter(([k])=>/^ended:\d+$/.test(k)).map(([,v])=>v),pending:journal?.unresolved()||[],warning:activityWarning};
+    // The shared index also retains Session acknowledgements from creation.
+    // Only validated chat receipts have a request ID and execution write states.
+    const chat=index.map(id=>journal.get('result:'+id)).filter(r=>typeof r?.request_id==='string'&&r.write_status);
+    return {chat,mutations:journal?.get('memory-activity',[])||[],ends:entries.filter(([k])=>/^ended:\d+$/.test(k)).map(([,v])=>v),pending:journal?.unresolved()||[],warning:activityWarning};
   }
   function requireUser(){if(!uid||!journal)throw new ApiError(400,'invalid_user_id','Connect a backend4 user first.');}
   function openActivity(){requireUser();showDialog(BackendPresentation.activity(activityData()));}
@@ -58,6 +61,30 @@
   }
   function ended(){return !!session?.ended_at||!!journal?.get('ended:'+sid);}
   function pending(){return sid?journal?.get('chat:'+sid):null;}
+  function recommendationBlocked(){return (journal?.unresolved().length||0)>0;}
+  function openRecommendation(){
+    requireWrite();
+    if(recommendationBlocked())throw new ApiError(409,'pending_request','Review the original pending request before asking for new recommendations.');
+    const saved=journal.get('recommendation-form',{});
+    showDialog(BackendPresentation.recommendationForm({...saved,notes:draft||saved.notes||'',real:health.dependency_mode==='real',strategy:$('#backend-strategy').selectedOptions[0].textContent,newSession:!sid||ended()}));
+    $('#recommend-genre').focus();
+  }
+  async function connectRealRecommendations(){
+    const target='http://127.0.0.1:8002',result=await new Backend4({origin:target}).health();
+    if(result.dependency_mode!=='real')throw new ApiError(0,'real_backend_unavailable','The real recommendation service is not ready. Check the service and try connecting again.');
+    const targetAccount=`yingji:backend4:${encodeURIComponent(target)}:user`;
+    if(uid&&localStorage.getItem(targetAccount)===null)localStorage.setItem(targetAccount,String(uid));
+    localStorage.setItem('yingji:backend4:origin',target);location.reload();
+  }
+  async function recommend(values,message){
+    if(recommendationBlocked())throw new ApiError(409,'pending_request','Review the original pending request before asking for new recommendations.');
+    journal.set('recommendation-form',values);
+    if(!sid||ended())await newSession();
+    draft=message;journal.set('draft:'+sid,draft);page='chat';mobileTab='recommend';
+    $('#modal').close();
+    await send();
+    journal.clear('recommendation-form');
+  }
   function writable(){return !!uid&&['mock','real'].includes(health?.dependency_mode);}
   function requireWrite(){if(!writable())throw new ApiError(0,'mode_unconfirmed','Backend mode is unconfirmed. Refresh service status before writing.');}
   function showDialog(html){$('#modal-content').innerHTML=html;decorateOrbitDialog();if(!$('#modal').open)$('#modal').showModal();}
@@ -83,7 +110,7 @@
     $('#nav-count').textContent=memories.filter(m=>m.status==='active').length;
     document.querySelectorAll('[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===page));
     $('#view').setAttribute('aria-busy',String(busy));
-    $('#view').innerHTML=`<div class="page backend-page">${BackendPresentation.workspace({health,uid,sid,pendingCount:journal?.unresolved().length||0,busy})}<div class="backend-session-bar"><label>View or resume session <select id="backend-session" ${busy?'disabled':''}><option value="">Choose a session</option>${sessions.map(s=>`<option value="${s.session_id}" ${s.session_id===sid?'selected':''}>Session ${s.session_id} · ${s.turn_count} turns · ${s.ended_at?'Ended':'Open'}</option>`).join('')}</select></label><button class="button" data-b4="new" ${busy||!writable()?'disabled':''}>${create?'Retry original creation':'New session'}</button><button class="button" data-b4="end" ${busy||!writable()||!sid||(ended()&&!end)?'disabled':''}>${end?'Review and end again':'End session'}</button></div>${create?`<p class="backend-warning">Session creation is unconfirmed. request_id: ${esc(create.request_id)}. Any retry uses the original request.</p>`:''}${p?`<section class="backend-warning"><strong>This session has an unconfirmed request</strong><p>${esc(p.message)} · Original strategy ${esc(p.strategy)} · ${esc(p.request_id)}</p><p>Review history first. History has no request_id and cannot confirm the final state. A missing message does not prove it was never processed.</p>${meta?.error?`<p>${esc(explain(meta.error))}</p>`:''}<button class="button" data-b4="check" ${busy?'disabled':''}>Review history</button>${replayAllowed(meta?.error)&&(!meta?.dependency_mode||meta.dependency_mode===health?.dependency_mode)?`<button class="button" data-b4="retry" ${busy||!writable()?'disabled':''}>Retrieve original response</button>`:'<p>The error or changed dependency mode requires stopping retries. Ask a maintainer to review the original ID and body.</p>'}<details><summary>Original request body</summary><pre>${esc(JSON.stringify(p,null,2))}</pre></details></section>`:''}${BackendPresentation.pendingCenter(journal?.unresolved()||[],busy)}${page==='memory'?memoryView():BackendPresentation.chat({sid,messages,memories,history,busy,disabled:busy||!writable()||!sid||ended()||p,draft,ended:ended(),mobileTab,real:health?.dependency_mode==='real',writable:writable(),strategy:$('#backend-strategy').selectedOptions[0].textContent})}${page==='chat'?receiptView():''}${session?`<details class="backend-status"><summary>Session details · ${esc(session.started_at)}</summary>${fieldsView(session,['session_id','user_id','started_at','last_active_at','ended_at','turn_count'])}</details>`:''}${endView()}</div>`;
+    $('#view').innerHTML=`<div class="page backend-page">${BackendPresentation.workspace({health,uid,sid,pendingCount:journal?.unresolved().length||0,busy})}<div class="backend-session-bar"><label>View or resume session <select id="backend-session" ${busy?'disabled':''}><option value="">Choose a session</option>${sessions.map(s=>`<option value="${s.session_id}" ${s.session_id===sid?'selected':''}>Session ${s.session_id} · ${s.turn_count} turns · ${s.ended_at?'Ended':'Open'}</option>`).join('')}</select></label><button class="button" data-b4="new" ${busy||!writable()?'disabled':''}>${create?'Retry original creation':'New session'}</button><button class="button" data-b4="end" ${busy||!writable()||!sid||(ended()&&!end)?'disabled':''}>${end?'Review and end again':'End session'}</button></div>${create?`<p class="backend-warning">Session creation is unconfirmed. request_id: ${esc(create.request_id)}. Any retry uses the original request.</p>`:''}${p?`<section class="backend-warning"><strong>This session has an unconfirmed request</strong><p>${esc(p.message)} · Original strategy ${esc(p.strategy)} · ${esc(p.request_id)}</p><p>Review history first. History has no request_id and cannot confirm the final state. A missing message does not prove it was never processed.</p>${meta?.error?`<p>${esc(explain(meta.error))}</p>`:''}<button class="button" data-b4="check" ${busy?'disabled':''}>Review history</button>${replayAllowed(meta?.error)&&(!meta?.dependency_mode||meta.dependency_mode===health?.dependency_mode)?`<button class="button" data-b4="retry" ${busy||!writable()?'disabled':''}>Retrieve original response</button>`:'<p>The error or changed dependency mode requires stopping retries. Ask a maintainer to review the original ID and body.</p>'}<details><summary>Original request body</summary><pre>${esc(JSON.stringify(p,null,2))}</pre></details></section>`:''}${BackendPresentation.pendingCenter(journal?.unresolved()||[],busy)}${page==='memory'?memoryView():BackendPresentation.chat({sid,messages,memories,history,busy,disabled:busy||!writable()||!sid||ended()||p,draft,ended:ended(),mobileTab,real:health?.dependency_mode==='real',writable:writable(),recommendDisabled:busy||!writable()||recommendationBlocked(),recommendBlocked:recommendationBlocked(),strategy:$('#backend-strategy').selectedOptions[0].textContent})}${page==='chat'?receiptView():''}${session?`<details class="backend-status"><summary>Session details · ${esc(session.started_at)}</summary>${fieldsView(session,['session_id','user_id','started_at','last_active_at','ended_at','turn_count'])}</details>`:''}${endView()}</div>`;
     $('#session-list').innerHTML=sessions.map(s=>`<div class="session-row" data-title="Session ${s.session_id}"><button class="session" data-b4-session="${s.session_id}"><span>Session ${s.session_id}</span><small>${s.turn_count} turns · ${s.ended_at?'Ended':'Open'}</small></button></div>`).join('')||'<p>No past sessions yet</p>';
     $('#session-search').dispatchEvent(new Event('input',{bubbles:true}));
     decorateOrbitUI({page,user:uid?`backend4:${encodeURIComponent(api.origin)}:${uid}`:'backend4:unconnected',hasRecommendation:messages.some(m=>m.role==='assistant'&&m.recommendations!==null),notify:report});
@@ -101,9 +128,14 @@
       if(selected&&!memoriesOnly)add('messages',api.messages(uid,selected,{last_n:history.limit}));
     }
     const results=await Promise.allSettled(jobs);if(token!==epoch||selected!==sid)return;
-    const errors=[];
+    const errors=[];let firstSession=false;
     results.forEach((r,i)=>{
-      const name=names[i];if(r.status==='rejected'){errors.push(r.reason);if(name==='health'){health=null;healthAt=0;}if(name==='memories')memoryReadError=explain(r.reason);return;}
+      const name=names[i];if(r.status==='rejected'){
+        if(!selected&&r.reason.status===404&&r.reason.code==='user_not_found'&&['sessions','memories'].includes(name)){
+          firstSession=true;if(name==='sessions')sessions=[];else{memories=[];memoryReadError='';}return;
+        }
+        errors.push(r.reason);if(name==='health'){health=null;healthAt=0;}if(name==='memories')memoryReadError=explain(r.reason);return;
+      }
       if(name==='health'){health=r.value;healthAt=Date.now();}
       if(name==='sessions'){sessions=r.value.sessions;session=sessions.find(s=>s.session_id===selected)||null;}
       if(name==='memories'){memories=r.value.memories;memoryReadError='';}
@@ -112,6 +144,7 @@
     if(!selected){session=null;messages=[];}
     receipts=journal?.get('results:'+selected,[])||[];
     render();if(errors.length)report([...new Set(errors.map(explain))].join('\n'));
+    else if(firstSession)report('Ready for your first picks. Choose Recommend films to start a session and get movie suggestions.');
   }
   async function write(fn){
     requireWrite();
@@ -198,7 +231,9 @@
     if(b.dataset.memoryDetail4){task(()=>inspectMemory(parseId(b.dataset.memoryDetail4,'value')));return;}
     if(b.dataset.edit4){edit(parseId(b.dataset.edit4,'value'));return;}
     if(b.dataset.remove4){removeDialog(parseId(b.dataset.remove4,'value'));return;}
+    if(b.dataset.b4==='recommend'){try{openRecommendation();}catch(error){report(error);}return;}
     const actions={
+      'connect-real':connectRealRecommendations,
       'inspect-session':inspectSession,activity:openActivity,capabilities:()=>showDialog(BackendPresentation.capabilities()),lifecycle:()=>showDialog(BackendPresentation.lifecycle()),'strategy-help':()=>showDialog(BackendPresentation.strategyHelp()),
       sessions:()=>{$('#modal').close();$('#history').showModal();},memories:()=>{$('#modal').close();page='memory';render();},
       'refresh-memories':()=>load({list:false,memoriesOnly:true}),
@@ -209,6 +244,12 @@
     if(actions[b.dataset.b4])task(actions[b.dataset.b4]);
   });
   document.addEventListener('submit',e=>{
+    if(e.target.id==='backend-recommend'){
+      e.preventDefault();if(busy)return;
+      const values=Object.fromEntries(new FormData(e.target));
+      let message;try{message=BackendPresentation.recommendationPrompt(values);}catch(error){report(new ApiError(400,'invalid_value',error.message));return;}
+      task(()=>write(()=>recommend(values,message)));
+    }
     if(e.target.id==='backend-chat'){e.preventDefault();draft=$('#backend-message').value;if(draft.trim())task(()=>write(()=>send()));}
     if(e.target.id==='backend-edit'){e.preventDefault();const form=e.target,mid=parseId(form.dataset.mid,'value'),values=Object.fromEntries(new FormData(form)),{reason,...fields}=values;fields.confidence=Number(fields.confidence);task(()=>write(async()=>{mutation=await api.edit(uid,mid,fields,memories.find(m=>m.memory_id===mid),reason||'User edit');rememberOperation(mutation);$('#modal').close();await load({list:false});}));}
     if(e.target.id==='backend-delete'){e.preventDefault();const form=e.target,mid=parseId(form.dataset.mid,'value'),reason=new FormData(form).get('reason');task(()=>write(async()=>{mutation=await api.remove(uid,mid,reason||'User soft-delete');rememberOperation(mutation);$('#modal').close();await load({list:false});}));}
