@@ -1,0 +1,121 @@
+{
+  "schema_version": 1,
+  "scope": "Real dependency closure only; excludes API/test environment",
+  "verified_target": {
+    "python": "3.13.7",
+    "implementation": "CPython",
+    "platform": "Windows",
+    "pointer_bits": 32
+  },
+  "source_commit": "319ab0fcc77953d7f890bc125fe75036278d949e",
+  "wheel_distribution": "Private local archive; wheels and original manifest are not Git deliverables",
+  "evidence": "URLs retained from 14B-3C-2; local bytes/metadata rechecked in 14B-3P, no new download",
+  "packages": [
+    {
+      "name": "requests",
+      "version": "2.34.2",
+      "role": "direct",
+      "filename": "requests-2.34.2-py3-none-any.whl",
+      "size_bytes": 73075,
+      "sha256": "2a0d60c172f83ac6ab31e4554906c0f3b3588d37b5cb939b1c061f4907e278e0",
+      "source_url": "https://files.pythonhosted.org/packages/a0/f4/c67b0b3f1b9245e8d266f0f112c500d50e5b4e83cb6f3b71b6528104182a/requests-2.34.2-py3-none-any.whl",
+      "requires_python": ">=3.10",
+      "wheel_tags": [
+        "py3-none-any"
+      ],
+      "requires_dist": [
+        "charset_normalizer<4,>=2",
+        "idna<4,>=2.5",
+        "urllib3<3,>=1.26",
+        "certifi>=2023.5.7",
+        "PySocks!=1.5.7,>=1.5.6; extra == \"socks\"",
+        "chardet<8,>=3.0.2; extra == \"use-chardet-on-py3\""
+      ]
+    },
+    {
+      "name": "python-dotenv",
+      "version": "1.2.4",
+      "role": "direct",
+      "filename": "python_dotenv-1.2.4-py3-none-any.whl",
+      "size_bytes": 23266,
+      "sha256": "42269a8a5b3fd54ffa6f3d84b18abed50064717576b4ecf03dc4a55d8aa04fdc",
+      "source_url": "https://files.pythonhosted.org/packages/60/d1/38f3a3405989a89ac18390803e70c6ad7c7760da4f9b83cbeca0c44a0c72/python_dotenv-1.2.4-py3-none-any.whl",
+      "requires_python": ">=3.10",
+      "wheel_tags": [
+        "py3-none-any"
+      ],
+      "requires_dist": [
+        "click>=5.0; extra == \"cli\""
+      ]
+    },
+    {
+      "name": "charset-normalizer",
+      "version": "3.5.2",
+      "role": "transitive",
+      "filename": "charset_normalizer-3.5.2-cp313-cp313-win32.whl",
+      "size_bytes": 183207,
+      "sha256": "2b7b3bbfb4fe8ef40600792d762fbaa9057559f9d3fad209525b7a22b99e91fd",
+      "source_url": "https://files.pythonhosted.org/packages/4f/de/6435e18d1aaa5d910b896d551411c96af1f42a0c56c29afc2016c61ccc2e/charset_normalizer-3.5.2-cp313-cp313-win32.whl",
+      "requires_python": ">=3.7",
+      "wheel_tags": [
+        "cp313-cp313-win32"
+      ],
+      "requires_dist": []
+    },
+    {
+      "name": "idna",
+      "version": "3.20",
+      "role": "transitive",
+      "filename": "idna-3.20-py3-none-any.whl",
+      "size_bytes": 69583,
+      "sha256": "ab7ae7122974553370f0bdb919e1a960b2cd1bc1ef0276416d896db81c14582c",
+      "source_url": "https://files.pythonhosted.org/packages/58/a2/bb081bab032533a855d44de1d56f8e8426114ff1ba5d1f07a438a0a654f8/idna-3.20-py3-none-any.whl",
+      "requires_python": ">=3.9",
+      "wheel_tags": [
+        "py3-none-any"
+      ],
+      "requires_dist": [
+        "ruff >= 0.16.0 ; extra == \"all\"",
+        "mypy >= 1.11.2 ; extra == \"all\"",
+        "ty >= 0.0.37 ; extra == \"all\"",
+        "pytest >= 8.3.2 ; extra == \"all\"",
+        "hypothesis >= 6.141.1 ; extra == \"all\"",
+        "coverage >= 7.10.0 ; extra == \"all\""
+      ]
+    },
+    {
+      "name": "urllib3",
+      "version": "2.8.0",
+      "role": "transitive",
+      "filename": "urllib3-2.8.0-py3-none-any.whl",
+      "size_bytes": 135717,
+      "sha256": "0cf3cae568d36aa9576b28dfb35f11328f1cb974ca7647d9475ebb86c75ac6e3",
+      "source_url": "https://files.pythonhosted.org/packages/92/9d/c4e665119135114480843e7ab388fa94d8480650450e6f8e26b70d323a4c/urllib3-2.8.0-py3-none-any.whl",
+      "requires_python": ">=3.10",
+      "wheel_tags": [
+        "py3-none-any"
+      ],
+      "requires_dist": [
+        "brotli>=1.2.0; (platform_python_implementation == 'CPython') and extra == 'brotli'",
+        "brotlicffi>=1.2.0.0; (platform_python_implementation != 'CPython') and extra == 'brotli'",
+        "h2<5,>=4; extra == 'h2'",
+        "pysocks!=1.5.7,<2.0,>=1.5.6; extra == 'socks'",
+        "backports-zstd>=1.0.0; (python_version < '3.14') and extra == 'zstd'"
+      ]
+    },
+    {
+      "name": "certifi",
+      "version": "2026.10.19",
+      "role": "transitive",
+      "filename": "certifi-2026.10.19-py3-none-any.whl",
+      "size_bytes": 136464,
+      "sha256": "42d35340cc5b9ba78e818ddbff0c5b1c2b779de448a340fd1b989f5fa8670e1b",
+      "source_url": "https://files.pythonhosted.org/packages/c4/51/29046e48f693c54e5b7412216d447a1d8362c9653148d98c02cdf65fa733/certifi-2026.10.19-py3-none-any.whl",
+      "requires_python": ">=3.7",
+      "wheel_tags": [
+        "py3-none-any"
+      ],
+      "requires_dist": []
+    }
+  ]
+}
