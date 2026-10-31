@@ -4,6 +4,7 @@
   const key='yingji:ui-language',sources=new WeakMap(),attributes=new WeakMap();
   let language='zh';try{if(localStorage.getItem(key)==='en')language='en';}catch{}
   const zh={
+    'Saved':'已保存',
     'Yingji':'映迹','CINEMA & MEMORY':'电影与记忆','Yingji · Cinema & Memory':'映迹 · 电影与记忆',
     'Movie Chat':'电影对话','My Memory':'我的记忆','Watchlist':'观影清单','Collection':'片库',
     'Mode':'模式','Demo':'演示','Demo user':'演示用户','Demo user A':'演示用户 A','Demo user B':'演示用户 B',

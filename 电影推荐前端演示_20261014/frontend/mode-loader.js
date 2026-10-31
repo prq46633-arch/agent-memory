@@ -54,6 +54,7 @@
     ['history-window.js',()=>typeof globalThis.MovieHistory?.HistoryWindow==='function']
   ];
   if(runMode==='backend4')shared.push(
+    ['viewing-ui.js',()=>typeof globalThis.PersonalViewing?.create==='function'],
     ['api-client.js (backend4)',()=>typeof globalThis.MovieAPI?.Backend4?.prototype?.visibility==='function'&&typeof globalThis.MovieAPI?.Journal?.prototype?.prune==='function'&&typeof globalThis.MovieAPI?.Journal?.prototype?.archiveFailedChat==='function'&&typeof globalThis.MovieAPI?.canArchiveFailure==='function'],
     ['backend4-presentation.js',()=>['chat','workspace','memoryPanel','pendingCenter','activity','sessionDetails','memoryDetails','strategyHelp','failedRequestReview'].every(key=>typeof globalThis.BackendPresentation?.[key]==='function')]
   );

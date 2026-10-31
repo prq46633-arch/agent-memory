@@ -17,7 +17,7 @@ function boot({mode='backend4',storageBlocked=false,missing,build='test-build'}=
   class Backend4{visibility(){}}
   const presentation=Object.fromEntries(['chat','workspace','memoryPanel','pendingCenter','activity','sessionDetails','memoryDetails','strategyHelp','failedRequestReview'].map(key=>[key,noop]));
   const scope={document:{documentElement:{dataset:{appBuild:build}},body,querySelector:selector=>selector==='#view'?view:select,createElement:element},
-    MovieAPI:{request:noop,Backend4,Journal,canArchiveFailure:noop},MovieHistory:{HistoryWindow:noop},MovieUI:{chatLayout:noop},BackendPresentation:presentation,DemoCopy:{text:noop},
+    PersonalViewing:{create:noop},MovieAPI:{request:noop,Backend4,Journal,canArchiveFailure:noop},MovieHistory:{HistoryWindow:noop},MovieUI:{chatLayout:noop},BackendPresentation:presentation,DemoCopy:{text:noop},
     localStorage:{getItem(key){if(storageBlocked)throw Error('storage denied');return saved.get(key)??null;},setItem:(k,v)=>saved.set(k,v)},
     location:{reload(){reloads++;}},
     window:{addEventListener:(name,fn)=>listeners.set(name,fn),removeEventListener:name=>listeners.delete(name)},
@@ -40,6 +40,13 @@ function boot({mode='backend4',storageBlocked=false,missing,build='test-build'}=
 }
 let count=0;
 function test(name,fn){fn();count++;console.log('PASS '+name);}
+
+test('a missing personal-viewing module stops startup and retains pending requests',()=>{
+  const b=boot({missing:'PersonalViewing'});
+  assert.equal(b.scripts.length,0);
+  assert.match(b.text(),/viewing-ui.js/);
+  assert.equal(b.saved.get('pending-request'),'keep-original-body');
+});
 test('both modes load the selected script and remove startup guards after rendering',()=>{
   for(const mode of ['demo','backend4']){
     const b=boot({mode});assert.match(b.scripts[0].src,mode==='demo'?/app\.js\?v=test-build$/:/backend4-ui\.js\?v=test-build$/);

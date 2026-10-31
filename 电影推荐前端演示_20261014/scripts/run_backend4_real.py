@@ -234,6 +234,7 @@ def main(argv=None):
     sys.path.insert(0, str(PROJECT/'scripts'))
     from backend4_policy import create_app, POLICY_VERSION
     from backend4_dialogue import DIALOGUE_VERSION
+    from backend4_viewing import VERSION as VIEWING_VERSION
     from strategy_recommendation.api.config import AppConfig
     app = create_app(AppConfig(work/'memories.db', movie, execution,
                                cors_origins=(args.frontend_origin,)), dependencies=dependencies)
@@ -244,6 +245,8 @@ def main(argv=None):
                       'dialogue_version':DIALOGUE_VERSION,
                       'dialogue_sha256':hashlib.sha256((PROJECT/'scripts/backend4_dialogue.py').read_bytes()).hexdigest(),
                       'session_visibility':'persistent-hide-restore-v1',
+                      'viewing_version':VIEWING_VERSION,
+                      'viewing_sha256':hashlib.sha256((PROJECT/'scripts/backend4_viewing.py').read_bytes()).hexdigest(),
                       'session_visibility_sha256':hashlib.sha256((PROJECT/'scripts/backend4_sessions.py').read_bytes()).hexdigest(),
                       'work_dir':str(work)}), flush=True)
     import uvicorn

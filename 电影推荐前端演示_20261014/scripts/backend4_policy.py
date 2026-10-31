@@ -237,6 +237,9 @@ class _Movies:
         if p.dialogue is not None and not p.dialogue.recommends:
             return []  # A normal conversation turn never queries the movie catalog.
         p.prepare(self.original)
+        if p.options['strategy'] != 'no' and 'self' in p.subjects and not _REWATCH.search(p.message):
+            from backend4_viewing import recommendation_exclusions
+            p.excluded.update(recommendation_exclusions(p.options['storage'],p.options['user_id']))
         if p.notice:
             return []
         # Stable for the registered turn; independent of process hash/randomness.
@@ -363,6 +366,7 @@ def create_app(config, *, movie_module=None, dependencies, dialogue_enabled=None
     from strategy_recommendation.http_dto import validate_chat_request
     from backend4_sessions import initialize_visibility, install_visibility_routes
     from backend4_dialogue import dialogue_chat_turn
+    from backend4_viewing import initialize_viewing, install_viewing_routes
 
     if dialogue_enabled is None:
         dialogue_enabled = dependencies.mode == 'real'
@@ -385,6 +389,7 @@ def create_app(config, *, movie_module=None, dependencies, dialogue_enabled=None
         try:
             runtime.start()
             runtime.run_sync(lambda r: initialize_visibility(r.store.conn))
+            runtime.run_sync(lambda r: initialize_viewing(r.store.conn))
             app.state.runtime = runtime
             yield
         finally:
@@ -393,4 +398,5 @@ def create_app(config, *, movie_module=None, dependencies, dialogue_enabled=None
 
     app.router.lifespan_context = lifespan
     install_visibility_routes(app)
+    install_viewing_routes(app)
     return app
