@@ -99,11 +99,14 @@ def save_memories(resources, owner, body):
         session_context(resources, owner, sid, needs_open=any(v['layer']=='short' for v in checked))
         conn.execute('INSERT OR IGNORE INTO users(user_id,created_at) VALUES (?,?)', (owner,store.clock()))
         changes = []
-        for index, item in enumerate(checked):
-            additions = store._apply_one(owner, sid, index, item, source)
-            if any(change['op'] == 'rejected' for change in additions):
-                reject('A memory could not be accepted; no entries were saved.')
-            changes.extend(additions)
+        store._manual_input=True
+        try:
+            for index, item in enumerate(checked):
+                additions = store._apply_one(owner, sid, index, item, source)
+                if any(change['op'] == 'rejected' for change in additions):
+                    reject('A memory could not be accepted; no entries were saved.')
+                changes.extend(additions)
+        finally:store._manual_input=False
         ids = list(dict.fromkeys(c['memory_id'] for c in changes if c.get('memory_id') is not None))
         result = {'request_id':rid, 'memories':[store._snapshot(mid) for mid in ids], 'changes':changes}
         conn.execute('INSERT INTO app_memory_input_operations VALUES(?,?,?,?,?,?)',
@@ -135,6 +138,8 @@ def extract_preview(runtime, resources, owner, sid, source):
             raise ValueError()
     except Exception:
         reject('The model could not produce a valid preview. Nothing was saved.', 'memory_preview_failed', 502)
+    from backend4_semantics import normalize_extraction
+    result = normalize_extraction(result,source)
     checked, warnings = [], []
     for i, value in enumerate(result['candidates']):
         try:

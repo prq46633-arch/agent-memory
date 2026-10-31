@@ -1,4 +1,4 @@
-"""Bounded demo SQL reads preserve the original unbounded API and ownership checks."""
+"""Verify the real-only shell boundary; retain checks for older Demo checkouts."""
 import json
 from pathlib import Path
 import sys
@@ -11,6 +11,14 @@ from app import main
 
 class DemoHistory(unittest.TestCase):
     def test_bounded_suffix_and_original_contract(self):
+        if not hasattr(main,'DB_PATH'):
+            with TestClient(main.app) as client:
+                self.assertEqual(client.get('/').status_code,200)
+                self.assertEqual(client.get('/api/health').json()['backend_origin'],'http://127.0.0.1:8002')
+                for path in ('/api/v1/demo/sessions','/api/v1/guest/sessions','/api/v1/chat'):
+                    self.assertEqual(client.post(path,json={}).status_code,404)
+                self.assertEqual(client.get('/static/api-client.js').status_code,200)
+            return
         original=main.DB_PATH
         try:
             with tempfile.TemporaryDirectory() as tmp:

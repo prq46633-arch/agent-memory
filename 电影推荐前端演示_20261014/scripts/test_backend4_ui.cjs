@@ -28,6 +28,7 @@ async function harness(browser,{uid=15002,existing=false,healthMode='real',uiLan
     const json=(data,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)}),error=(code,status)=>json({code,message:f.errorMessage(status,code)},status);
     const id=Number(p.split('/')[4]),queryUser=Number(url.searchParams.get('user_id'));
     if(p==='/api/v1/health')return s.healthFail?error('service_unavailable',503):json({status:'ok',dependency_mode:s.mode});
+    if(p.includes('/recommendation-feedback'))return error('not_found',404);
     if(p.startsWith('/api/v1/viewing/'))return error('not_found',404);
     if(p==='/api/v1/sessions'&&method==='POST'){
       assert.deepEqual(Object.keys(b).sort(),['request_id','user_id']);assert.ok(Number.isSafeInteger(b.user_id));
@@ -78,6 +79,10 @@ async function harness(browser,{uid=15002,existing=false,healthMode='real',uiLan
       const saved=b.candidates.map(c=>{const m=f.memory({memory_id:100+s.memories.length,user_id:user,about:c.about,layer:c.layer,type:c.type,value:c.value,movie_title:c.movie_title||null,movie_year:c.movie_year||null,movie_id:null,seen:c.seen||'unknown',sentiment:c.sentiment,confidence:{weak:.4,medium:.6,strong:.8}[c.strength||'medium'],source_text:b.source_text,session_id:b.session_id??null});s.memories.push(m);return m;});
       s.users.add(user);const result={request_id:b.request_id,memories:saved,changes:saved.map(m=>({memory_id:m.memory_id,op:'add',reason:'Manual input',before:null,after:{value:m.value}}))};s.memoryInputs.set(key,{body:b,result});
       if(s.loseMemorySave){s.loseMemorySave=false;return route.abort('failed');}return json(result);
+    }
+    if(/^\/api\/v1\/users\/\d+\/memory-facts$/.test(p)){
+      const owner=Number(p.split('/')[4]),selected=Number(url.searchParams.get('session_id'));
+      return json({user_id:owner,session_id:selected,facts:s.memories.filter(m=>m.user_id===owner).map(m=>({memory_id:m.memory_id,active_for_session:m.status==='active',hard_negative:false,seen_exclusion:false,evidence:null}))});
     }
     if(p.startsWith('/api/v1/users/')){
       const user=Number(p.split('/')[4]);if(!s.users.has(user))return error('user_not_found',404);

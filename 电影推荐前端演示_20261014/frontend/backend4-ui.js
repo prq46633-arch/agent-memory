@@ -63,7 +63,26 @@
     if(!m)m=(await api.memories(uid,{status:'all'})).memories.find(m=>m.memory_id===mid);
     if(token!==epoch||selected!==sid)return;
     if(!m)throw new ApiError(404,'memory_not_found','This memory is not available in the returned records. Historical references are retained.');
-    showDialog(BackendPresentation.memoryDetails(m,messages));
+    let fact=null;
+    if(selected){try{fact=(await api.memoryFacts(uid,selected)).facts.find(f=>f.memory_id===mid);}catch{}}
+    if(token!==epoch||selected!==sid)return;
+    const explanation=fact?`<section role="status"><h3>Effective memory status</h3><p>${fact.active_for_session?'Active for this session':'Not active for this session'}</p><p>${fact.hard_negative?'Explicit exclusion remains active until corrected':'Preference strength follows the saved evidence'}</p>${m.type==='movie'?`<p>${fact.seen_exclusion?'Viewing fact currently excludes this movie':'This fact does not currently exclude this movie'}</p>`:''}${fact.evidence?`<p>Evidence: <span data-i18n-skip>${esc(fact.evidence.evidence)}</span></p>`:''}<p>Viewing events and memories keep their own history. Recommendations use their effective state after corrections.</p></section>`:'<p>Effective status is unavailable. The stored source record is shown below.</p>';
+    showDialog(explanation+BackendPresentation.memoryDetails(m,messages));
+  }
+  async function queryRequestStatus(){
+    requireUser();const body=pending(),owner=uid,selected=sid,token=epoch;
+    if(!body)throw new ApiError(400,'invalid_request','Select a session with an unconfirmed request.');
+    const result=await api.requestStatus(owner,selected,body.request_id);
+    if(token!==epoch||owner!==uid||selected!==sid||pending()?.request_id!==body.request_id)return;
+    if(result.status==='completed'){
+      if(result.response.strategy!==body.strategy)throw new ApiError(409,'request_conflict','The original strategy does not match the receipt.');
+      journal.complete('chat:'+selected,body,result.response);journal.clear('chat-meta:'+selected);
+      await load();report('Original response confirmed. No message was resent.');
+    }else if(result.status==='failed'){
+      journal.set('chat-meta:'+selected,{...journal.get('chat-meta:'+selected,{}),error:{status:409,code:'request_failed',message:'The backend confirmed the original request failed.'}});render();
+    }
+    const statusWords={completed:'Completed',in_progress:'Processing',failed:'Failed',failed_retryable:'Backend review required',needs_recovery:'Backend review required'};
+    showDialog(`<h2>Original request status</h2><p role="status">${esc(statusWords[result.status])}</p><p>${result.status==='completed'?'The original response was retrieved without generating a new turn.':'The original request is retained. This query does not retry or cancel it.'}</p><ol>${result.stages.map(s=>`<li><span>${esc(s.stage)}</span> · <span>${esc(s.status)}</span>${s.duration_ms!==null?` · ${esc(s.duration_ms)} ms`:''}${s.error_code?` · ${esc(s.error_code)}`:''}</li>`).join('')}</ol>`);
   }
   function report(error){
     const message=typeof error==='string'?error:explain(error);$('#backend-notice').textContent=message;
@@ -122,12 +141,13 @@
     $('#nav-count').textContent=memories.filter(m=>m.status==='active').length;
     document.querySelectorAll('[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===page));
     $('#view').setAttribute('aria-busy',String(busy));
-    $('#view').innerHTML=`<div class="page backend-page">${BackendPresentation.workspace({health,uid,sid,pendingCount:journal?.unresolved().length||0,busy})}<div class="backend-session-bar"><label>View or resume session <select id="backend-session" ${busy?'disabled':''}><option value="">Choose a session</option>${sessions.map(s=>`<option value="${s.session_id}" ${s.session_id===sid?'selected':''}>Session ${s.session_id} · ${s.turn_count} turns · ${s.ended_at?'Ended':'Open'}</option>`).join('')}</select></label><button class="button" data-b4="new" ${busy||!writable()?'disabled':''}>${create?'Retry original creation':'New session'}</button><button class="button" data-b4="end" ${busy||!writable()||!sid||(ended()&&!end)?'disabled':''}>${end?'Review and end again':'End session'}</button></div>${create?`<p class="backend-warning">Session creation is unconfirmed. request_id: ${esc(create.request_id)}. Any retry uses the original request.</p>`:''}${p?`<section class="backend-warning ${canArchiveFailure(meta?.error)?'backend-recovery-warning':''}"><strong>${canArchiveFailure(meta?.error)?'This request failed · Review to continue':'This session has an unconfirmed request'}</strong><p><span data-i18n-skip>${esc(p.message)}</span> · Original strategy ${esc(p.strategy)} · ${esc(p.request_id)}</p><p>${canArchiveFailure(meta?.error)?'The backend confirmed this request failed. Review its saved data, archive the failure, and start a new session for this same user.':'Review history first. History has no request_id and cannot confirm the final state. A missing message does not prove it was never processed.'}</p>${meta?.error?`<p>${esc(explain(meta.error))}</p>`:''}${canArchiveFailure(meta?.error)?`<button class="button primary" data-b4="review-failed" ${busy?'disabled':''}>Review failed request</button>`:''}<button class="button" data-b4="check" ${busy?'disabled':''}>Review history</button>${replayAllowed(meta?.error)&&(!meta?.dependency_mode||meta.dependency_mode===health?.dependency_mode)?`<button class="button" data-b4="retry" ${busy||!writable()?'disabled':''}>Retrieve original response</button>`:canArchiveFailure(meta?.error)?'<p>The failed message will not be retried. Review it to start a new session with this same user.</p>':'<p>The error or changed dependency mode requires stopping retries. Ask a maintainer to review the original ID and body.</p>'}<details><summary>Original request body</summary><pre>${esc(JSON.stringify(p,null,2))}</pre></details></section>`:''}${BackendPresentation.pendingCenter(journal?.unresolved()||[],busy)}${page==='watch'?viewing.render():page==='memory'?memoryView():BackendPresentation.chat({sid,messages,memories,history,busy,disabled:busy||!writable()||!sid||ended()||p||failed,draft,ended:ended(),failedArchived:!!failed,pendingRequest:p,pendingError:meta?.error,mobileTab,real:health?.dependency_mode==='real',writable:writable(),recommendDisabled:busy||!writable()||recommendationBlocked(),recommendBlocked:recommendationBlocked(),strategy:$('#backend-strategy').selectedOptions[0].textContent})}${page==='chat'?receiptView():''}${session?`<details class="backend-status"><summary>Session details · ${esc(session.started_at)}</summary>${fieldsView(session,['session_id','user_id','started_at','last_active_at','ended_at','turn_count'])}</details>`:''}${endView()}</div>`;
+    $('#view').innerHTML=`<div class="page backend-page">${BackendPresentation.workspace({health,uid,sid,pendingCount:journal?.unresolved().length||0,busy})}<div class="backend-session-bar"><label>View or resume session <select id="backend-session" ${busy?'disabled':''}><option value="">Choose a session</option>${sessions.map(s=>`<option value="${s.session_id}" ${s.session_id===sid?'selected':''}>Session ${s.session_id} · ${s.turn_count} turns · ${s.ended_at?'Ended':'Open'}</option>`).join('')}</select></label><button class="button" data-b4="new" ${busy||!writable()?'disabled':''}>${create?'Retry original creation':'New session'}</button><button class="button" data-b4="end" ${busy||!writable()||!sid||(ended()&&!end)?'disabled':''}>${end?'Review and end again':'End session'}</button></div>${create?`<p class="backend-warning">Session creation is unconfirmed. request_id: ${esc(create.request_id)}. Any retry uses the original request.</p>`:''}${p?`<section class="backend-warning ${canArchiveFailure(meta?.error)?'backend-recovery-warning':''}"><strong>${canArchiveFailure(meta?.error)?'This request failed · Review to continue':'This session has an unconfirmed request'}</strong><p><span data-i18n-skip>${esc(p.message)}</span> · Original strategy ${esc(p.strategy)} · ${esc(p.request_id)}</p><p>${canArchiveFailure(meta?.error)?'The backend confirmed this request failed. Review its saved data, archive the failure, and start a new session for this same user.':'Review history first. History has no request_id and cannot confirm the final state. A missing message does not prove it was never processed.'}</p>${meta?.error?`<p>${esc(explain(meta.error))}</p>`:''}${canArchiveFailure(meta?.error)?`<button class="button primary" data-b4="review-failed" ${busy?'disabled':''}>Review failed request</button>`:''}<button class="button" data-b4="request-status" ${busy?'disabled':''}>Query request status</button><button class="button" data-b4="check" ${busy?'disabled':''}>Review history</button>${replayAllowed(meta?.error)&&(!meta?.dependency_mode||meta.dependency_mode===health?.dependency_mode)?`<button class="button" data-b4="retry" ${busy||!writable()?'disabled':''}>Retrieve original response</button>`:canArchiveFailure(meta?.error)?'<p>The failed message will not be retried. Review it to start a new session with this same user.</p>':'<p>The error or changed dependency mode requires stopping retries. Ask a maintainer to review the original ID and body.</p>'}<details><summary>Original request body</summary><pre>${esc(JSON.stringify(p,null,2))}</pre></details></section>`:''}${BackendPresentation.pendingCenter(journal?.unresolved()||[],busy)}${page==='watch'?viewing.render():page==='memory'?memoryView():BackendPresentation.chat({sid,messages,memories,history,busy,disabled:busy||!writable()||!sid||ended()||p||failed,draft,ended:ended(),failedArchived:!!failed,pendingRequest:p,pendingError:meta?.error,mobileTab,real:health?.dependency_mode==='real',writable:writable(),recommendDisabled:busy||!writable()||recommendationBlocked(),recommendBlocked:recommendationBlocked(),strategy:$('#backend-strategy').selectedOptions[0].textContent})}${page==='chat'?receiptView():''}${session?`<details class="backend-status"><summary>Session details · ${esc(session.started_at)}</summary>${fieldsView(session,['session_id','user_id','started_at','last_active_at','ended_at','turn_count'])}</details>`:''}${endView()}</div>`;
     $('#session-list').innerHTML=sessions.map(s=>`<div class="session-row" data-title="Session ${s.session_id}"><button class="session" data-b4-session="${s.session_id}" ${busy?'disabled':''}><span>Session ${s.session_id}</span><small>${s.turn_count} turns · ${s.ended_at?'Ended':'Open'}</small></button><button class="button backend-hide-session" data-hide-session4="${s.session_id}" aria-label="Hide session ${s.session_id}" title="Hide from history; keep messages and memories" ${busy||!writable()||journal?.get('chat:'+s.session_id)||journal?.get('end:'+s.session_id)?'disabled':''}>Hide</button></div>`).join('')||'<p>No visible sessions.</p>';
     $('.backend-hidden-entry').disabled=busy||!uid;
     $('#session-search').dispatchEvent(new Event('input',{bubbles:true}));
     decorateOrbitUI({page,user:uid?`backend4:${encodeURIComponent(api.origin)}:${uid}`:'backend4:unconnected',hasRecommendation:messages.some(m=>m.role==='assistant'&&m.recommendations!==null),notify:report});
     viewing.decorateCards();
+    feedback.decorate();
     const box=$('#messages');if(box)box.scrollTop=atBottom?box.scrollHeight:scrollTop;followBottom=false;
   }
   function memoryView(){return BackendPresentation.memoryPanel({memories,memoryStatus,memoryLayer,memoryAbout,memorySearch,memorySort,mutation,memoryReadError,busy,writable:writable()});}
@@ -147,6 +167,7 @@
       if(!historyOnly)add('memories',api.memories(uid,filters()));
       if(!historyOnly&&!memoriesOnly)add('viewing',viewing.load());
       if(selected&&!memoriesOnly)add('messages',api.messages(uid,selected,{last_n:history.limit}));
+      if(selected&&!memoriesOnly)add('feedback',feedback.load());
     }
     const results=await Promise.allSettled(jobs);if(token!==epoch||selected!==sid)return;
     const errors=[];let firstSession=false,listLoaded=false;
@@ -235,7 +256,7 @@
   $('#backend-strategy').onchange=e=>{try{journal?.set('strategy',e.target.value);render();}catch(error){report(error);}};
   $('#backend-refresh').onclick=()=>task(()=>load({forceHealth:true}));
   $('#side-new').onclick=()=>task(()=>write(async()=>{await newSession();$('#history').close();}));
-  $('#about').onclick=()=>showDialog(`<h2>How it works</h2><p>This app connects directly to the real movie service. Choose No Memory, All Memory or Selective Memory for each turn.</p><p>Your conversations, saved preferences and viewing records belong to the selected user. Review extracted preferences in My Memory.</p><p>After a timeout or disconnect, review history and export recovery details first. History is not a request-status endpoint. Do not clear pending requests or use a new ID automatically. Partial success retains completed results.</p><p>History starts with the latest 20 turns and can expand to 200. Export the full history for earlier turns. Cursor pagination is not available.</p><p>Personal viewing supports catalog search, wanted films, viewing dates, rewatches and opinions on updated services. Manual memory entry and text preview/save are available in My Memory. Pause/restore, task continuation and permanent session deletion remain unavailable.</p><button class="button primary" data-action="close">Got it</button>`);
+  $('#about').onclick=()=>showDialog(`<h2>How it works</h2><p>This app connects directly to the real movie service. Choose No Memory, All Memory or Selective Memory for each turn.</p><p>Your conversations, saved preferences and viewing records belong to the selected user. Review extracted preferences in My Memory.</p><p>After a timeout or disconnect, query the original request status. A confirmed completed response can be retrieved without resending. Keep pending requests until the backend confirms their state. Partial success retains completed results.</p><p>History starts with the latest 20 turns and can expand to 200. Export the full history for earlier turns. Cursor pagination is not available.</p><p>Personal viewing supports catalog search, wanted films, viewing dates, rewatches and opinions on updated services. Manual memory entry and text preview/save are available in My Memory. Pause/restore, task continuation and permanent session deletion remain unavailable.</p><button class="button primary" data-action="close">Got it</button>`);
   document.addEventListener('change',e=>{
     if(e.target.id==='backend-session')task(()=>selectSession(e.target.value));
     if(['backend-memory-status','backend-memory-layer','backend-memory-about'].includes(e.target.id)){if(e.target.id==='backend-memory-status')memoryStatus=e.target.value;if(e.target.id==='backend-memory-layer')memoryLayer=e.target.value;if(e.target.id==='backend-memory-about')memoryAbout=e.target.value;memories=[];saveMemoryView();task(()=>load({list:false,memoriesOnly:true}));}if(e.target.id==='backend-memory-sort'){memorySort=e.target.value;saveMemoryView();render();}
@@ -250,6 +271,7 @@
     if(b.dataset.page&&['chat','memory','watch'].includes(b.dataset.page)){if($('#modal').open)$('#modal').close();page=b.dataset.page;render();return;}
     if(busy)return;
     if(viewing.click(b))return;
+    if(feedback.click(b))return;
     if(memoryInput.click(b))return;
     if(b.dataset.mobile){mobileTab=b.dataset.mobile;render();return;}
     if(b.dataset.prompt){draft=b.dataset.prompt;journal?.set('draft:'+sid,draft);render();$('#backend-message').focus();return;}
@@ -268,6 +290,7 @@
       'hidden-sessions':openHiddenSessions,
       'inspect-session':inspectSession,activity:openActivity,capabilities:()=>showDialog(BackendPresentation.capabilities()),lifecycle:()=>showDialog(BackendPresentation.lifecycle()),'strategy-help':()=>showDialog(BackendPresentation.strategyHelp()),
       'review-failed':reviewFailedRequest,
+      'request-status':queryRequestStatus,
       sessions:()=>{$('#modal').close();$('#history').showModal();},memories:()=>{$('#modal').close();page='memory';render();},
       'refresh-memories':()=>load({list:false,memoriesOnly:true}),
       'reset-filters':async()=>{memoryStatus='active';memoryLayer='all';memoryAbout='all';memorySearch='';memorySort='confidence';memories=[];saveMemoryView();await load({list:false,memoriesOnly:true});},
@@ -276,7 +299,7 @@
       new:()=>write(newSession),'new-composer':()=>write(newSession),end:()=>write(async()=>{await endCurrent();await load();}),check:()=>load({forceHealth:true}),retry:retryDialog,'confirm-retry':()=>write(async()=>{$('#modal').close();await send(true);}),more:async()=>{const box=$('#messages'),oldHeight=box.scrollHeight,oldTop=box.scrollTop;history.more();await load({list:false,historyOnly:true});$('#messages').scrollTop=$('#messages').scrollHeight-oldHeight+oldTop;},'export-pending':()=>{requireUser();return download('yingji-pending-'+uid+'.json',journal.recovery());},'export-history':async()=>{const selected=sid,result=await api.messages(uid,selected);download('yingji-history-'+uid+'-'+selected+'.json',{origin:api.origin,user_id:uid,session_id:selected,...result});}};
     if(actions[b.dataset.b4])task(actions[b.dataset.b4]);
   });
-  document.addEventListener('change',e=>{viewing.change(e);});
+  document.addEventListener('change',e=>{viewing.change(e);feedback.change(e);});
   document.addEventListener('submit',e=>{
     if(viewing.submit(e))return;
     if(memoryInput.submit(e))return;
@@ -302,6 +325,7 @@
   });
   window.addEventListener('storage',e=>{if(e.key?.startsWith(journal?.prefix)&&!busy){receipts=journal.get('results:'+sid,[]);render();}});
   const viewing=PersonalViewing.create({api,context:()=>({uid,busy,epoch}),refresh:render,dialog:showDialog,task,write,report});
+  const feedback=RecommendationFeedback.create({api,context:()=>({uid,sid,busy,epoch,journal,limit:history.limit,writable:writable()}),refresh:render,task,write,report});
   const memoryInput=MemoryInputUI.create({api,context:()=>({uid,sid,sessions,journal,busy,epoch,ended:ended()}),dialog:showDialog,task,write,report,onSaved:async()=>{page='memory';memoryStatus='active';memoryLayer='all';memoryAbout='all';memorySearch='';saveMemoryView();await load({list:false,memoriesOnly:true});}});
   render();task(load);if(!uid)report('Enter a positive integer backend4 user ID. Once connected, you can create a test session.');
 })();

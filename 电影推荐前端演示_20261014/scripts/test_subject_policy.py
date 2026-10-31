@@ -59,6 +59,10 @@ class SubjectTurns(unittest.TestCase):
         self.sid = self.store.start_session(7, 'subject-fixture')
         self.storage = StorageAdapter(self.store)
         self.movies = Catalog(50)
+        # These tests isolate subject attribution; positive cited genres must
+        # also be verifiable now that semantic evidence checks are enforced.
+        for film in self.movies.movies:
+            film['genres'].extend(['Sci-Fi','Romance'])
         self.model = RecordingRecommender()
         self.extractor = MockExtractor()  # Deliberately omits for_whom.
         self.config = ExecutionConfig(10, 7, 3, 1, 'subject-policy-offline')

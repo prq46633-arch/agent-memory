@@ -113,10 +113,39 @@
       v.recommendations.forEach(c=>card(c));return v;
     }
   };
+  function feedbackModel(v){return object(v)&&v.version==='recommendation-feedback-v1'&&Number.isSafeInteger(v.revision)&&v.revision>=0&&Number.isSafeInteger(v.count)&&v.count>=0&&Array.isArray(v.subjects)&&v.subjects.length>0&&v.subjects.every(s=>abouts.includes(s))&&ids(v.accepted_ids)&&ids(v.rejected_ids)&&v.count===v.accepted_ids.length+v.rejected_ids.length&&object(v.genre_weights)&&Object.values(v.genre_weights).every(w=>Number.isFinite(w)&&Math.abs(w)<=.6);}
   class Backend4 {
     constructor(options={}){this.options={...options,credentials:'omit'};this.origin=(options.origin||BACKEND4_ORIGIN).replace(/\/$/,'');}
     call(path,method,body,check,options={}){return request(this.origin+'/api/v1'+path,method,body,{...this.options,...options}).then(check);}
     health(){return this.call('/health','GET',undefined,response.health);}
+    feedbackCapabilities(){return this.call('/recommendation-feedback/capabilities','GET',undefined,v=>{validResponse(object(v)&&v.version==='recommendation-feedback-v1'&&v.minimum_genre_films===3&&v.reversible===true&&v.no_memory_reads_feedback===false,'Feedback capabilities');return v;});}
+    feedback(uid,sid,subjects=['self'],last_n=200){
+      integer(uid,'user_id');integer(sid,'session_id');
+      const scope=s=>Array.isArray(s)&&s.length>0&&new Set(s).size===s.length&&s.every(x=>abouts.includes(x));
+      validResponse(scope(subjects)&&Number.isSafeInteger(last_n)&&last_n>0&&last_n<=200,'Feedback query');
+      return this.call(`/users/${uid}/recommendation-feedback?session_id=${sid}&last_n=${last_n}&subjects=${encodeURIComponent(subjects.join(','))}`,'GET',undefined,v=>{
+        validResponse(object(v)&&v.version==='recommendation-feedback-v1'&&v.user_id===uid&&v.session_id===sid&&Array.isArray(v.items)&&feedbackModel(v.model),'Feedback list');
+        validResponse(v.items.every(r=>object(r)&&positive(r.turn_id)&&positive(r.movie_id)&&scope(r.subjects)&&typeof r.legacy==='boolean'&&['none','accepted','not_interested'].includes(r.value)&&Number.isSafeInteger(r.version)&&r.version>=0),'Feedback items');return v;
+      });
+    }
+    saveFeedback(uid,body){
+      integer(uid,'user_id');keys(body,['request_id','session_id','turn_id','movie_id','action','version','subjects']);
+      text(body.request_id,'request_id',128);['session_id','turn_id','movie_id'].forEach(k=>integer(body[k],k));
+      validResponse(['accepted','not_interested','clear'].includes(body.action)&&Number.isSafeInteger(body.version)&&body.version>=0&&Array.isArray(body.subjects)&&body.subjects.length>0&&new Set(body.subjects).size===body.subjects.length&&body.subjects.every(s=>abouts.includes(s)),'Feedback body');
+      return this.call(`/users/${uid}/recommendation-feedback`,'POST',body,v=>{
+        validResponse(object(v)&&v.request_id===body.request_id&&v.user_id===uid&&v.session_id===body.session_id&&v.turn_id===body.turn_id&&v.movie_id===body.movie_id&&Array.isArray(v.subjects)&&[...v.subjects].sort().join(',')===[...body.subjects].sort().join(',')&&v.value===(body.action==='clear'?'none':body.action)&&Number.isSafeInteger(v.version)&&(v.version===body.version+1||v.version===body.version&&(body.version>0||body.action==='clear'))&&feedbackModel(v.model)&&[...v.model.subjects].sort().join(',')===[...body.subjects].sort().join(','),'Feedback receipt');return v;
+      });
+    }
+    requestStatus(uid,sid,rid){
+      integer(uid,'user_id');integer(sid,'session_id');text(rid,'request_id',128);
+      return this.call(`/users/${uid}/requests/${encodeURIComponent(rid)}?session_id=${sid}`,'GET',undefined,v=>{
+        validResponse(object(v)&&v.user_id===uid&&v.session_id===sid&&v.request_id===rid&&positive(v.turn_id)&&['in_progress','completed','failed_retryable','failed','needs_recovery'].includes(v.status)&&Array.isArray(v.stages)&&v.automatic_retry_allowed===false,'Request status');
+        validResponse(v.stages.every(s=>object(s)&&typeof s.stage==='string'&&['running','confirmed','failed','skipped'].includes(s.status)),'Request stages');
+        if(v.status==='completed'){response.chat(v.response);validResponse(v.response.request_id===rid&&v.response.session_id===sid&&v.response.turn_id===v.turn_id,'Completed request identity');}
+        else validResponse(v.response===null,'Unconfirmed response');return v;
+      });
+    }
+    memoryFacts(uid,sid){integer(uid,'user_id');integer(sid,'session_id');return this.call(`/users/${uid}/memory-facts?session_id=${sid}`,'GET',undefined,v=>{validResponse(object(v)&&v.user_id===uid&&v.session_id===sid&&Array.isArray(v.facts)&&v.facts.every(f=>positive(f.memory_id)&&typeof f.active_for_session==='boolean'&&typeof f.hard_negative==='boolean'&&typeof f.seen_exclusion==='boolean'),'Effective memory facts');return v;});}
     sessions(uid,options={}){integer(uid,'user_id');keys(options,[],['visibility']);const q=new URLSearchParams({user_id:uid});if(options.visibility!==undefined){if(!['visible','hidden','all'].includes(options.visibility))throw new ApiError(400,'invalid_value','Invalid session visibility');q.set('visibility',options.visibility);}return this.call(`/sessions?${q}`,'GET',undefined,v=>{response.sessions(v);validResponse(v.sessions.every(s=>s.user_id===uid),'Session ownership');return v;});}
     visibility(uid,sid,hidden){integer(uid,'user_id');integer(sid,'session_id');if(typeof hidden!=='boolean')throw new ApiError(400,'invalid_value','hidden must be a boolean');return this.call(`/sessions/${sid}/${hidden?'hide':'restore'}`,'POST',{user_id:uid},v=>{validResponse(shape(v,['session_id','hidden'])&&v.session_id===sid&&v.hidden===hidden,'Session visibility');return v;});}
     session(uid,sid){integer(uid,'user_id');integer(sid,'session_id');return this.call(`/sessions/${sid}?user_id=${uid}`,'GET',undefined,v=>{response.session(v);validResponse(v.user_id===uid&&v.session_id===sid,'Session identity');return v;});}
@@ -165,13 +194,13 @@
     entries(){
       // The account prefix also holds raw appearance strings such as avatar="companion".
       // Decode only journal-owned records. Never reinterpret or remove other components' data.
-      const fixed=new Set(['migration:v1','session','strategy','create','ack-index','memory-view','memory-activity','recommendation-form','memory-input','memory-input-draft','memory-input-result']);
+      const fixed=new Set(['migration:v1','session','strategy','create','ack-index','memory-view','memory-activity','recommendation-form','memory-input','memory-input-draft','memory-input-result','feedback-input']);
       const owned=key=>fixed.has(key)||/^(?:draft|chat|chat-meta|end|ended|results|meta|result|rejected|archived-failure|failed-session):[\s\S]+$/.test(key);
       return Array.from({length:this.storage.length||0},(_,i)=>this.storage.key(i))
         .filter(key=>key?.startsWith(this.prefix)).map(key=>key.slice(this.prefix.length))
         .filter(owned).map(key=>[key,this.get(key)]);
     }
-    unresolved(){return this.entries().filter(([k,v])=>v&&(k==='create'||k==='memory-input'||/^chat:\d+$/.test(k)||/^end:\d+$/.test(k))).map(([key,body])=>({key,body,meta:this.get(key.startsWith('chat:')?'chat-meta:'+key.slice(5):'meta:'+key)}));}
+    unresolved(){return this.entries().filter(([k,v])=>v&&(k==='create'||k==='memory-input'||k==='feedback-input'||/^chat:\d+$/.test(k)||/^end:\d+$/.test(k))).map(([key,body])=>({key,body,meta:this.get(key.startsWith('chat:')?'chat-meta:'+key.slice(5):'meta:'+key)}));}
     archivedFailures(){return this.entries().filter(([key])=>key.startsWith('archived-failure:')).map(([,record])=>record).sort((a,b)=>String(a.archived_at).localeCompare(String(b.archived_at)));}
     archiveFailedChat(sid,expectedRequestId){
       integer(sid,'session_id');const key='chat:'+sid,metaKey='chat-meta:'+sid,body=this.get(key),meta=this.get(metaKey);

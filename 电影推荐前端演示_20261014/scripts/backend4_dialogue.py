@@ -247,6 +247,9 @@ class Conversation:
             if self.extraction_failed:
                 self.plan['recommend_now'] = False  # Missing constraints cannot authorize a new list.
         except (DependencyFailure, RecommenderContractError, DialogueOutputError):
+            from backend4_observability import stage
+            with stage('intent') as failed:
+                failed.update(status='failed',error_code='intent_unconfirmed')
             self.failed = True  # Persist an honest partial reply; never guess a recommendation.
         return self.plan
 
@@ -295,8 +298,14 @@ class Conversation:
             if self.extraction_failed:
                 notice = policy.text('本轮未能确认偏好和选片条件的提取，因此没有保存新的偏好或生成新片单。',
                     'Preferences and movie constraints could not be confirmed this turn, so no new preferences or picks were saved.')
+            if self.recommends and re.search(r'导演|主演|演员|时长|分钟|评分|豆瓣|\d(?:\.\d)?\s*分|Netflix|IMDb|\b(?:cast|starring|directed|runtime|minutes?|ratings?|streaming)\b',reply,re.I):
+                reply = policy.text(f'本轮已选出 {len(cards)} 部符合已核验条件的电影，匹配依据见推荐卡片。当前片库不提供演员、导演、评分或时长信息。',
+                    f'{len(cards)} eligible films were selected. See the cards for verified matching evidence; cast, director, ratings and runtime are unavailable in this catalog.')
             return '\n'.join(x for x in (notice, reply.strip()) if x)
         except (DependencyFailure, RecommenderContractError, DialogueOutputError):
+            from backend4_observability import stage
+            with stage('reply') as failed:
+                failed.update(status='failed',error_code='reply_unconfirmed')
             self.failed = True
             return self.fallback(policy, original, cards)
 

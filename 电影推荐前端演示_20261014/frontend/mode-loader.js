@@ -2,7 +2,7 @@
 // One real-backend application. Legacy mode preferences never select another app.
 (function(){
   const view=document.querySelector('#view');
-  const build=document.documentElement.dataset.appBuild||'boot-20261031-manual-memory-2';
+  const build=document.documentElement.dataset.appBuild||'boot-20261031-feedback-1';
   let finished=false,timer,observer;
   function cleanup(){
     clearTimeout(timer);observer?.disconnect();
@@ -45,6 +45,7 @@
   document.body.dataset.mode='backend4';
   // Check shared files before starting. A browser may still hold an older file.
   const shared=[
+    ['feedback-ui.js',()=>typeof globalThis.RecommendationFeedback?.create==='function'&&typeof globalThis.MovieAPI?.Backend4?.prototype?.saveFeedback==='function'],
     ['memory-input-ui.js',()=>typeof globalThis.MemoryInputUI?.create==='function'&&typeof globalThis.MovieAPI?.Backend4?.prototype?.saveMemories==='function'],
     ['api-client.js',()=>typeof globalThis.MovieAPI?.request==='function'],
     ['ui-shell.js',()=>typeof globalThis.MovieUI?.chatLayout==='function'],

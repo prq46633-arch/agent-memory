@@ -1,9 +1,10 @@
 """Local recommendation policy, composed around the pinned backend contracts.
 
-No schema changes, hidden model retries, persistent feedback inference or edits
-to member 1/2/3 source. The existing coordinator still owns writes and replay.
+Additive local evidence/trace tables; no hidden model retries, inferred persistent
+feedback or edits to member 1/2/3 source. The coordinator owns writes and replay.
 """
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
+from dataclasses import replace
 from copy import deepcopy
 import hashlib
 import json
@@ -11,8 +12,14 @@ import re
 
 from backend4_subjects import (SubjectScopeError, asks_for_saved_preferences, ground_reasons,
                               missing_preferences, resolve_subjects, scoped_store)
+from backend4_constraints import RecommendationConstraints, rewatch_allowed, positive_movie_ids
+from backend4_semantics import normalize_extraction, canonical_genres, evidence_store, initialize_semantics, install_fact_routes
+from backend4_ranking import choose_memories, positive_requirements, required_match, rank_candidates
+from backend4_observability import stage, observed, initialize_traces, install_trace_routes, execute_traced
+from backend4_evidence import verified_reasons, differentiate_reasons
+from backend4_feedback import model as feedback_model, remember_context, initialize_feedback, install_feedback_routes
 
-POLICY_VERSION = 'session-exclusions-count-and-subjects-v2'
+POLICY_VERSION = 'recommendation-feedback-v1'
 _DIGITS = dict(zip('零〇一二两三四五六七八九', (0, 0, 1, 2, 2, 3, 4, 5, 6, 7, 8, 9)))
 _WORDS = dict(zip(('zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'), range(11)))
 _NUMBER = r'[0-9]+|[零〇一二两三四五六七八九十百]+'
@@ -20,7 +27,6 @@ _EN_NUMBER = r'[0-9]+|zero|one|two|three|four|five|six|seven|eight|nine|ten'
 _CHANGE = re.compile(r'换(?:一|几|些|个|批|部|掉|成|别|其他)|更换|全(?:部|都)换|再来一批|其他(?:电影|影片)|'
                      r'这些(?:电影|影片)?我?都?(?:不喜欢|不要)|'
                      r'\b(?:different|replace|swap|none of these|other (?:movies|films)|change (?:them|these|all))\b', re.I)
-_REWATCH = re.compile(r'重看|重温|再次(?:观看|看)|\brewatch\b|\bwatch\b.+\bagain\b', re.I)
 _NEGATIVE = re.compile(r'不喜欢|不要|排除|不想看|\b(?:dislike|exclude|excluding|avoid|don.t want)\b', re.I)
 
 
@@ -83,6 +89,14 @@ class _TurnPolicy:
         self.final_reply = None
         self.subjects = ('self',)
         self.current_preferences = []
+        self.feedback = {}
+        self.prior_dislikes = []
+        self.selected_memories = []
+        self.soft_failures = []
+        self.required_genres, self.genre_mode = positive_requirements(self.message)
+        self.allow_rewatch = rewatch_allowed(self.message)
+        self.rewatch_movie_ids = set()
+        self.constraints = RecommendationConstraints()
         self.missing_subjects = ()
         self.saved_preferences_requested = asks_for_saved_preferences(self.message)
 
@@ -119,9 +133,18 @@ class _TurnPolicy:
             if cards:
                 self.previous = cards
                 self.excluded.update(card['movie_id'] for card in cards)
-        self.excluded.update(explicit_history)
-        if _REWATCH.search(self.message):
-            self.excluded.clear()  # Explicit rewatch is an exception to session novelty.
+        if self.allow_rewatch:
+            unresolved_rewatch = []
+            self.rewatch_movie_ids = positive_movie_ids(self.message, movies, unresolved=unresolved_rewatch)
+            if unresolved_rewatch:
+                self.notice = self.text('要重看的片名未能唯一匹配，请补充年份或使用电影 ID。',
+                    'A rewatch title could not be matched uniquely. Please provide its year or movie ID.')
+            if self.rewatch_movie_ids:
+                self.excluded.difference_update(self.rewatch_movie_ids)
+                explicit_history.difference_update(self.rewatch_movie_ids)
+            else:
+                self.excluded.clear()  # Generic rewatch relaxes only novelty.
+        self.excluded.update(explicit_history)  # Rewatch never erases explicit rejections.
         explicit, unresolved = self.explicit_exclusions(movies)
         self.excluded.update(explicit)
         changing = bool(_CHANGE.search(self.message))
@@ -192,8 +215,9 @@ class _Extractor:
         from strategy_recommendation.chat_turn import DependencyFailure
         from strategy_recommendation.adapters.real_extractor import ExtractorContractError
         try:
-            result = (self.policy.dialogue.extract(self.original, message) if self.policy.dialogue is not None
-                      else self.original.extract(message=message))
+            with stage('extraction'):
+                result = (self.policy.dialogue.extract(self.original, message) if self.policy.dialogue is not None
+                          else self.original.extract(message=message))
         except (DependencyFailure, ExtractorContractError):
             if self.policy.dialogue is None:
                 raise
@@ -203,8 +227,16 @@ class _Extractor:
             self.policy.dialogue.extraction_failed = True
             result = {'status': 'empty', 'source_text': message, 'candidates': [], 'current_request': None}
         if isinstance(result, dict) and (result.get('current_request') is None or isinstance(result.get('current_request'), dict)):
+            result = normalize_extraction(result,message)
+            if result.get('_local_correction') and self.policy.dialogue is not None:
+                self.policy.dialogue.extraction_failed=False
             result = deepcopy(result)
             self.policy.request = deepcopy(result.get('current_request') or {})
+            for field in ('genres','exclude_genres'):
+                if field in self.policy.request:
+                    self.policy.request[field] = canonical_genres(self.policy.request[field])
+            if self.policy.required_genres:
+                self.policy.request['genres'] = list(dict.fromkeys(self.policy.request.get('genres',[])+self.policy.required_genres))
             if self.policy.dialogue is not None:
                 plan = self.policy.dialogue.classify(result)
                 self.policy.request['for_whom'] = plan['for_whom']
@@ -220,9 +252,13 @@ class _Extractor:
                 self.policy.notice = self.policy.text('请明确这次为谁选电影：本人、伴侣，还是共同观看。',
                     'Please clarify who these picks are for: you, your partner, or both.')
             self.policy.request['for_whom'] = list(self.policy.subjects)
+            if re.search(r'看过(?:哪些|什么)|(?:是否|有没有|没)看过|\b(?:what.*(?:watched|seen)|have I (?:watched|seen))\b',message,re.I):
+                self.policy.request['_memory_query']='seen'
+            elif re.search(r'记住了什么|记录了什么|保存了什么|\bwhat.*remember\b',message,re.I):
+                self.policy.request['_memory_query']='all'
             result['current_request'] = deepcopy(self.policy.request)
             self.policy.current_preferences = [deepcopy(c) for c in result.get('candidates', [])
-                if isinstance(c, dict) and c.get('intent') == 'assert' and c.get('type') in ('genre', 'style', 'actor', 'director', 'trait')]
+                if isinstance(c, dict) and c.get('intent') == 'assert' and c.get('type') in ('genre', 'style', 'actor', 'director', 'trait', 'movie')]
         return result  # History is never introduced into extraction or memory writes.
 
 
@@ -230,6 +266,7 @@ class _Movies:
     def __init__(self, original, policy):
         self.original, self.policy = original, policy
 
+    @observed('recall')
     def search_movies(self, **kwargs):
         from strategy_recommendation.filtering import filter_movie_candidates
         from strategy_recommendation.chat_turn import DependencyFailure
@@ -237,25 +274,54 @@ class _Movies:
         if p.dialogue is not None and not p.dialogue.recommends:
             return []  # A normal conversation turn never queries the movie catalog.
         p.prepare(self.original)
-        if p.options['strategy'] != 'no' and 'self' in p.subjects and not _REWATCH.search(p.message):
-            from backend4_viewing import recommendation_exclusions
-            p.excluded.update(recommendation_exclusions(p.options['storage'],p.options['user_id']))
         if p.notice:
             return []
+        p.constraints = RecommendationConstraints.for_turn(p, self.original)
+        p.excluded.update(p.constraints.movie_ids)
+        store = getattr(p.options['storage'], '_store', None)
+        if p.options['strategy'] != 'no' and store is not None:
+            p.feedback = feedback_model(store.conn, p.options['user_id'], p.subjects)
+            # A current explicit title request overrides only the feedback rejection.
+            # Seen, novelty and other hard exclusions still apply independently.
+            p.excluded.update(set(p.feedback['rejected_ids']) - positive_movie_ids(p.message, self.original))
+        if re.search(r'必须|只要|只能|\b(?:must|only)\b',p.message,re.I) and re.search(r'分钟|时长|评分|导演|演员|\b(?:runtime|rating|directed|starring)\b',p.message,re.I):
+            p.notice = p.text('当前片库仅能核验片名、年份和类型，无法核实这项演员、导演、评分或时长硬条件，请调整条件。',
+                'The catalog only verifies title, year and genres. Please adjust the cast, director, rating or runtime requirement.')
+            return []
         # Stable for the registered turn; independent of process hash/randomness.
-        seed_input = [POLICY_VERSION, kwargs['seed'], p.options['user_id'], p.options['session_id'], p.options['turn_id']]
+        seed_input = ['five-part-optimization-v1', kwargs['seed'], p.options['user_id'], p.options['session_id'], p.options['turn_id']]
         kwargs['seed'] = int.from_bytes(hashlib.sha256(json.dumps(seed_input).encode()).digest()[:8], 'big')
         target = kwargs['limit']
         size = target + len(p.excluded)
+        preferred = set(canonical_genres(p.request.get('genres',[])))
+        preferred.update(g for g, w in p.feedback.get('genre_weights', {}).items() if w > 0)
+        for memory in p.selected_memories:
+            if memory['type']=='genre' and memory['sentiment'] in ('like','want'):
+                preferred.update(canonical_genres([memory['value']]))
+        for title in p.request.get('similar_to') or []:
+            match = self.original.match_movie(title)
+            if match['match_status']=='matched':
+                film = self.original.get_movie(match['movie_id'])
+                if film: preferred.update(canonical_genres(film['genres']))
         while True:
-            raw = self.original.search_movies(**{**kwargs, 'limit': size})
+            with stage('recall'):
+                raw = self.original.search_movies(**{**kwargs, 'limit': size})
+                if hasattr(self.original, 'get_movie'):
+                    raw += [film for mid in p.feedback.get('accepted_ids', [])
+                            if (film := self.original.get_movie(mid)) is not None]
+                if preferred:
+                    raw += self.original.search_movies(**{**kwargs,'limit':size,'genres':sorted(preferred)})
             try:
                 allowed = filter_movie_candidates(raw, p.request)
             except (TypeError, ValueError):
                 raise DependencyFailure('policy_invalid_candidates') from None
-            allowed = [movie for movie in allowed if movie['movie_id'] not in p.excluded]
-            if len(allowed) >= target or len(raw) < size:
-                return allowed[:target]
+            allowed = [movie for movie in allowed if movie['movie_id'] not in p.excluded and p.constraints.allows(movie)
+                       and required_match(movie,p.required_genres,p.genre_mode)]
+            if len(allowed) >= target or len(raw) < size or len({m['movie_id'] for m in raw}) < size:
+                if not allowed and p.required_genres:
+                    p.notice = p.text('没有找到同时满足本轮硬条件和有效排除规则的电影，请调整类型或年份；本轮没有自动放宽条件。',
+                        'No films satisfy the hard requirements and exclusions. Please adjust genres or years; no constraints were relaxed.')
+                return rank_candidates(allowed,p,self.original,target)
             if size >= 100000:
                 p.notice = p.text('本轮候选查询达到上限，请缩小年份或类型范围后再试。', 'The candidate scan limit was reached. Please narrow the year or genre constraints.')
                 return []
@@ -266,6 +332,7 @@ class _Recommender:
     def __init__(self, original, policy):
         self.original, self.policy = original, policy
 
+    @observed('selection')
     def generate(self, *, system_prompt, user_prompt):
         from strategy_recommendation.validation import validate_recommendations, RecommendationValidationError
         p = self.policy
@@ -273,7 +340,10 @@ class _Recommender:
         payload['max_recommendations'] = p.target
         payload['recommendation_policy'] = {'version': POLICY_VERSION, 'requested_count': p.target,
             'previous_picks': [{key: card[key] for key in ('movie_id', 'title') if key in card} for card in p.previous],
-            'for_whom': list(p.subjects)}
+            'for_whom': list(p.subjects), 'constraints': p.constraints.metadata(),
+            'feedback': p.feedback}
+        system_prompt += ('\nCandidates are ranked for this turn. Prefer the earlier eligible candidates. '
+            'Explicit recommendation feedback adjusts this order but is not a watched fact or proof of a permanent taste.\n')
         # Scope authorization is repeated at the generator boundary. The scorer
         # filters before top-k; a malformed/custom provider cannot bypass it.
         payload['memories'] = [m for m in payload['memories'] if m.get('about') in p.subjects]
@@ -284,6 +354,11 @@ class _Recommender:
             'Cite only records whose actual subject and content support the pick. '
             'If no saved evidence exists, do not claim a remembered or long-term preference. '
             'The service renders cited memory facts from their actual records.\n')
+        system_prompt += ('\nEvidence rules: for a positive genre memory, cite it ONLY if that genre is present in this film. '
+            'For a negative genre memory, cite it only if this film avoids it, unless an explicit current override is supplied. '
+            'Do not cite every supplied memory. Do not cite actor/director/style/trait claims: this catalog verifies only title, year and genres. '
+            'Each recipient remains separate. Cite [] when no verifiable memory supports a film. '
+            'Never invent runtime, cast, ratings, availability or plot. The service renders reasons from catalog evidence.\n')
         parsed = self.original.generate(system_prompt=system_prompt, user_prompt=json.dumps(payload, ensure_ascii=False, allow_nan=False))
         # Authorize the whole result before truncation: invalid IDs/references in
         # even a discarded tail must never enter snapshots or usage feedback.
@@ -293,9 +368,39 @@ class _Recommender:
                 raise RecommendationValidationError('invalid_recommendations', 'invalid result')
             checked = validate_recommendations(parsed, strategy=p.options['strategy'], candidates=payload['candidates'],
                 memories=payload['memories'], max_recommendations=max(len(raw), p.target))
-            checked = ground_reasons(checked, memories=payload['memories'], candidates=payload['candidates'],
-                subjects=p.subjects, chinese=p.chinese, current_preferences=p.current_preferences)
+            memories = {m['memory_id']: m for m in payload['memories']}
+            films = {m['movie_id']: m for m in payload['candidates']}
+            if any(not p.constraints.allows(films[c['movie_id']]) or
+                   not p.constraints.citations_support(c, memories, films[c['movie_id']]) for c in checked):
+                raise RecommendationValidationError('conflicting_memory', 'negative evidence conflicts with pick')
+            with stage('validation'):
+                checked = verified_reasons(checked, memories=payload['memories'], candidates=payload['candidates'], policy=p)
+            # Complete a valid underfilled result from the already filtered,
+            # ranked catalog. This is deterministic and never retries a model.
+            if len(checked)<p.target:
+                selected = {c['movie_id'] for c in checked}
+                extra = [{'movie_id':m['movie_id'],'reason':'Catalog selection','used_memory_ids':[]}
+                         for m in payload['candidates'] if m['movie_id'] not in selected][:p.target-len(checked)]
+                extra = verified_reasons(extra,memories=payload['memories'],candidates=payload['candidates'],policy=p)
+                for card in extra:
+                    card['reason'] = p.text('本轮候选补充：','Additional eligible catalog pick: ')+card['reason']
+                checked.extend(extra)
+            if p.feedback.get('count'):
+                order = {m['movie_id']: i for i, m in enumerate(payload['candidates'])}
+                checked.sort(key=lambda card: order[card['movie_id']])
+            checked = differentiate_reasons(checked[:p.target],payload['candidates'],p)
+            for card in checked:
+                from backend4_feedback import adjustment
+                if adjustment(films[card['movie_id']], p.feedback) > 0:
+                    card['reason'] += p.text(' 排序参考了相同选片对象下的推荐反馈。',
+                        ' Ranked using recommendation feedback for the same recipients.')
+                if p.constraints.overrides(films[card['movie_id']]):
+                    card['reason'] = p.text('本轮明确要求优先于历史负面偏好。',
+                        'Your explicit request this turn takes precedence over the saved dislike. ') + card['reason']
         except (RecommendationValidationError, SubjectScopeError):
+            with stage('validation') as failed:
+                failed.update(status='failed',error_code='candidate_or_evidence_rejected')
+            p.soft_failures.append({'step':'recommendation_validate','code':'invalid_recommendations'})
             p.notice = p.text('模型返回的片单不符合候选或记忆约束，本轮未采用该片单。请调整需求后继续。',
                              'The model returned picks that did not meet candidate or memory constraints. No picks from that result were accepted. You can adjust your request and continue.')
             return {'recommendations': []}
@@ -318,7 +423,9 @@ class _Storage:
 
     def get_all_memories(self, user_id, session_id):
         store = self._subject_store()
-        memories = store.get_all_memories(user_id, session_id)
+        with stage('memory_retrieval'):
+            memories = store.get_all_memories(user_id, session_id)
+        self.policy.selected_memories = deepcopy(memories)
         self.policy.missing_subjects = tuple(x for x in self.policy.subjects if x not in store.available_subjects)
         if self.policy.dialogue is not None:
             self.policy.dialogue.memories = deepcopy(memories)
@@ -326,13 +433,21 @@ class _Storage:
 
     def get_relevant_memories(self, user_id, session_id, current_request, k=10):
         store = self._subject_store()
-        memories = store.get_relevant_memories(user_id, session_id, current_request, k=k)
-        self.policy.missing_subjects = tuple(x for x in self.policy.subjects if x not in store.available_subjects)
+        with stage('memory_retrieval'):
+            memories = choose_memories(store.get_all_memories(user_id,session_id),current_request,self.policy.subjects,k,
+                                      movies=self.policy.options['movies'])
+        self.policy.selected_memories = deepcopy(memories)
+        self.policy.missing_subjects = tuple(x for x in self.policy.subjects if x not in {m['about'] for m in memories})
         if self.policy.dialogue is not None:
             self.policy.dialogue.memories = deepcopy(memories)
         return memories
 
+    @observed('memory_write')
     def apply_candidates(self, user_id, session_id, turn_id, payload):
+        if self.policy.options['strategy'] != 'no' and (self.policy.request.get('genres') or
+                re.search(r'《|“|"|\bID\b|编号', self.policy.message, re.I)):
+            self.policy.prior_dislikes = [m for m in self._subject_store().get_all_memories(user_id, session_id)
+                                         if m['sentiment'] == 'dislike' and m['type'] in ('genre', 'movie')]
         result = self.original.apply_candidates(user_id, session_id, turn_id, payload)
         if (self.policy.dialogue is not None and isinstance(result, dict)
                 and type(result.get('duplicate')) is bool and isinstance(result.get('changes'), list)):
@@ -343,6 +458,7 @@ class _Storage:
         if role == 'assistant':
             text = self.policy.reply(text, meta['recommendations'])
             self.policy.final_reply = text
+            remember_context(self.original, self.policy, user_id, session_id, turn_id)
         return self.original.append_message(user_id, session_id, turn_id, role, text, meta=meta)
 
 
@@ -354,6 +470,9 @@ def policy_chat_turn(*, dialogue=None, **options):
         'recommender': _Recommender(options['recommender'], policy)})
     if policy.final_reply is not None:
         result['reply'] = policy.final_reply
+    if policy.soft_failures and result['status'] in ('success','partial_success'):
+        result['status']='partial_success'
+        result['failed_steps'].extend(policy.soft_failures)
     return result
 
 
@@ -374,12 +493,17 @@ def create_app(config, *, movie_module=None, dependencies, dialogue_enabled=None
     turn_runner = dialogue_chat_turn if dialogue_enabled else policy_chat_turn
 
     class PolicyRuntime(AppRuntime):
+        @contextmanager
+        def execution(self, *, request_context=None):
+            from strategy_recommendation.adapters.storage import StorageAdapter
+            with super().execution(request_context=request_context) as resources:
+                store = evidence_store(resources.store)
+                yield replace(resources,store=store,storage=StorageAdapter(store))
+
         def run_chat(self, payload):
             request = validate_chat_request(payload)
             context = RequestContext(request['user_id'], request['session_id'])
-            return self.run_sync(lambda r: RequestCoordinator(r.store, config=self.config.execution,
-                turn_runner=turn_runner).execute(request, storage=r.storage, movies=r.movies,
-                    extractor=r.extractor, recommender=r.recommender), request_context=context)
+            return self.run_sync(lambda r: execute_traced(r,request,self.config.execution,turn_runner), request_context=context)
 
     app = original_app(config, movie_module=movie_module, dependencies=dependencies)
 
@@ -392,6 +516,9 @@ def create_app(config, *, movie_module=None, dependencies, dialogue_enabled=None
             runtime.run_sync(lambda r: initialize_visibility(r.store.conn))
             runtime.run_sync(lambda r: initialize_viewing(r.store.conn))
             runtime.run_sync(lambda r: initialize_memory_inputs(r.store.conn))
+            runtime.run_sync(lambda r: initialize_semantics(r.store.conn))
+            runtime.run_sync(lambda r: initialize_traces(r.store.conn))
+            runtime.run_sync(lambda r: initialize_feedback(r.store.conn))
             app.state.runtime = runtime
             yield
         finally:
@@ -402,4 +529,7 @@ def create_app(config, *, movie_module=None, dependencies, dialogue_enabled=None
     install_visibility_routes(app)
     install_viewing_routes(app)
     install_memory_input_routes(app)
+    install_trace_routes(app)
+    install_fact_routes(app)
+    install_feedback_routes(app)
     return app

@@ -136,7 +136,7 @@ class TurnTests(unittest.TestCase):
         result = self.chat('推荐一部电影')
         self.assertEqual(result['recommendations'], [])
         self.assertIn('未采用', result['reply'])
-        self.assertEqual(result['status'], 'success')
+        self.assertEqual(result['status'], 'partial_success')
         self.assertEqual(self.conn.execute("SELECT status FROM turn_requests").fetchone()[0], 'completed')
 
     def test_model_returning_old_ids_is_rejected_without_locking_user(self):
@@ -209,7 +209,8 @@ class TurnTests(unittest.TestCase):
         self.assertIn('最多推荐 3 部', response['reply'])
         self.model.override = lambda p: {'recommendations': []}
         response = self.chat('推荐两部电影')
-        self.assertIn('少于目标 2 部', response['reply'])
+        self.assertEqual(len(response['recommendations']),2)
+        self.assertTrue(all('本轮候选补充' in c['reason'] for c in response['recommendations']))
 
     def test_zero_skips_movie_query_and_model(self):
         response = self.chat('只要零部')

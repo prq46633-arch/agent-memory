@@ -209,14 +209,41 @@ def import_memories(resources, uid):
     return {'imported':imported, 'unresolved':unresolved}
 
 
-def recommendation_exclusions(storage, uid):
-    """Called only by All/Selective. Never expose third-party viewing state."""
+def recommendation_state(storage, uid):
+    """Read self viewing facts and explicit corrections without changing rows."""
+    result = dict(seen=set(), disliked=set(), voided_memories={}, corrected_seen={})
     conn = getattr(getattr(storage,'_store',None),'conn',None)
     if conn is None or not conn.execute("SELECT 1 FROM sqlite_master WHERE name='app_film_state'").fetchone():
-        return set()
-    return {r[0] for r in conn.execute('''SELECT s.movie_id FROM app_film_state s
-        WHERE s.user_id=? AND (s.sentiment='dislike' OR EXISTS
-        (SELECT 1 FROM app_viewings v WHERE v.user_id=s.user_id AND v.movie_id=s.movie_id AND v.voided_at IS NULL))''',(uid,))}
+        return result
+    events_by_movie = {}
+    for row in conn.execute('SELECT * FROM app_viewings WHERE user_id=?', (uid,)):
+        events_by_movie.setdefault(row['movie_id'], []).append(row)
+        key = row['source_key'] or ''
+        if row['source'] == 'memory' and key.startswith('memory:'):
+            memory_id = int(key.split(':', 1)[1])
+            if row['voided_at'] is not None:
+                result['voided_memories'][memory_id] = row['voided_at']
+            else:
+                # A direct correction of the source fact also corrects this
+                # derived event for filtering, without rewriting viewing data.
+                memory = conn.execute('SELECT seen,status FROM memories WHERE user_id=? AND memory_id=?', (uid, memory_id)).fetchone()
+                if memory and memory['status'] == 'active' and memory['seen'] == 'no':
+                    continue
+        if row['voided_at'] is None:
+            result['seen'].add(row['movie_id'])
+    for row in conn.execute('SELECT * FROM app_film_state WHERE user_id=?', (uid,)):
+        mid = row['movie_id']
+        if row['sentiment'] == 'dislike':
+            result['disliked'].add(mid)
+        if mid in events_by_movie and all(e['voided_at'] is not None for e in events_by_movie[mid]):
+            result['corrected_seen'][mid] = row['updated_at']
+    return result
+
+
+def recommendation_exclusions(storage, uid):
+    """Compatibility reader for personal viewing exclusions."""
+    facts = recommendation_state(storage, uid)
+    return facts['seen'] | facts['disliked']
 
 
 def install_viewing_routes(app):

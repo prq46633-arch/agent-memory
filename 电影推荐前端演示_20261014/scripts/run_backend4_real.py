@@ -235,12 +235,27 @@ def main(argv=None):
     from backend4_policy import create_app, POLICY_VERSION
     from backend4_dialogue import DIALOGUE_VERSION
     from backend4_viewing import VERSION as VIEWING_VERSION
+    from backend4_constraints import VERSION as CONSTRAINTS_VERSION
+    from backend4_semantics import VERSION as SEMANTICS_VERSION
+    from backend4_ranking import VERSION as RANKING_VERSION
+    from backend4_evidence import VERSION as EVIDENCE_VERSION
+    from backend4_observability import VERSION as TRACE_VERSION
+    from backend4_feedback import VERSION as FEEDBACK_VERSION
     from strategy_recommendation.api.config import AppConfig
     app = create_app(AppConfig(work/'memories.db', movie, execution,
                                cors_origins=(args.frontend_origin,)), dependencies=dependencies)
     print(json.dumps({'event':'starting', 'dependency_mode':'real', 'model_connection':'passed', 'port':args.port,
                       'model':'deepseek-chat', 'recommendation_policy':POLICY_VERSION,
                       'policy_sha256':hashlib.sha256((PROJECT/'scripts/backend4_policy.py').read_bytes()).hexdigest(),
+                      'constraints_version':CONSTRAINTS_VERSION,
+                      'optimization_version':'five-part-optimization-v1',
+                      'semantics_version':SEMANTICS_VERSION,'ranking_version':RANKING_VERSION,
+                      'feedback_version':FEEDBACK_VERSION,
+                      'feedback_sha256':hashlib.sha256((PROJECT/'scripts/backend4_feedback.py').read_bytes()).hexdigest(),
+                      'evidence_version':EVIDENCE_VERSION,'trace_version':TRACE_VERSION,
+                      'optimization_sha256':{name:hashlib.sha256((PROJECT/'scripts'/name).read_bytes()).hexdigest()
+                          for name in ('backend4_semantics.py','backend4_ranking.py','backend4_evidence.py','backend4_observability.py')},
+                      'constraints_sha256':hashlib.sha256((PROJECT/'scripts/backend4_constraints.py').read_bytes()).hexdigest(),
                       'subject_policy_sha256':hashlib.sha256((PROJECT/'scripts/backend4_subjects.py').read_bytes()).hexdigest(),
                       'dialogue_version':DIALOGUE_VERSION,
                       'dialogue_sha256':hashlib.sha256((PROJECT/'scripts/backend4_dialogue.py').read_bytes()).hexdigest(),
