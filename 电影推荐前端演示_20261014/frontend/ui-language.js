@@ -4,6 +4,15 @@
   const key='yingji:ui-language',sources=new WeakMap(),attributes=new WeakMap();
   let language='zh';try{if(localStorage.getItem(key)==='en')language='en';}catch{}
   const zh={
+    'Personal viewing supports catalog search, wanted films, viewing dates, rewatches and opinions on updated services. Manual memory entry and text preview/save are available in My Memory. Pause/restore, task continuation and permanent session deletion remain unavailable.':'个人观影支持片库搜索、想看、观看日期、重看及评价。我的记忆支持手动录入和文字预览保存；暂不支持暂停／恢复记忆、延续任务或永久删除会话。',
+    'Preview text':'文字抽取预览',
+    'Add memories directly or preview text and save selected facts.':'可手动录入记忆，或先预览文字抽取结果，再勾选保存。',
+    'Add memories directly or preview text and save selected facts. Soft-delete retains history. Pause and memory restore are unavailable.':'可手动录入记忆，或预览文字抽取后勾选保存。软删除会保留历史，暂不支持暂停或恢复记忆。',
+    'User ID':'用户编号',
+    'Real service unavailable · Read-only':'真实服务暂不可用 · 只读',
+    'The real movie service is not ready. Start the real backend, then refresh status.':'真实电影服务尚未就绪。请启动真实后端，再点击刷新状态。',
+    'This app connects directly to the real movie service. Choose No Memory, All Memory or Selective Memory for each turn.':'页面直接连接真实电影服务，每轮可选择无记忆、全部记忆或选择性记忆。',
+    'Your conversations, saved preferences and viewing records belong to the selected user. Review extracted preferences in My Memory.':'对话、已保存偏好和观影记录均属于当前用户，可在“我的记忆”核对提取结果。',
     'Saved':'已保存',
     'Yingji':'映迹','CINEMA & MEMORY':'电影与记忆','Yingji · Cinema & Memory':'映迹 · 电影与记忆',
     'Movie Chat':'电影对话','My Memory':'我的记忆','Watchlist':'观影清单','Collection':'片库',

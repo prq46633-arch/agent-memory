@@ -2,7 +2,7 @@
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {harness,send,idle}=require('./test_backend4_ui.cjs');
 const f=require('./backend4-fixtures.cjs');
-const prefix='yingji:backend4:'+encodeURIComponent('http://127.0.0.1:8000')+':15002:';
+const prefix='yingji:backend4:'+encodeURIComponent('http://127.0.0.1:8002')+':15002:';
 const writes=x=>x.calls.filter(call=>call.method==='POST');
 const chats=x=>x.calls.filter(call=>call.p==='/api/v1/chat');
 async function fail(x,error={status:500,code:'chat_turn_failed'}){

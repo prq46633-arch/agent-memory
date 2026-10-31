@@ -1,10 +1,10 @@
 'use strict';
 (function(root){
-  const BACKEND4_ORIGIN='http://127.0.0.1:8000';
+  const BACKEND4_ORIGIN='http://127.0.0.1:8002';
   function backendOrigin(value){
     let url;try{url=new URL(value);}catch{}
     if(!url||url.protocol!=='http:'||!['127.0.0.1','localhost'].includes(url.hostname)||!url.port||url.origin!==value)
-      throw new ApiError(400,'invalid_origin','Use a local HTTP backend address with a port, for example http://127.0.0.1:8000');
+      throw new ApiError(400,'invalid_origin','Use a local HTTP backend address with a port, for example http://127.0.0.1:8002');
     return url.origin;
   }
   class ApiError extends Error {
@@ -135,6 +135,9 @@
       for(const [k,v] of Object.entries(filters)){if(!(k==='status'?[...memoryStatuses,'all']:k==='layer'?enums.layer:abouts).includes(v))throw new ApiError(400,'invalid_value','Invalid memory filter');q.set(k,v);}
       return this.call(`/users/${uid}/memories${q.size?'?'+q:''}`,'GET',undefined,v=>{response.memories(v);validResponse(v.memories.every(m=>m.user_id===uid),'Memory ownership');return v;});
     }
+    memoryInputCapabilities(){return this.call('/memory-input/capabilities','GET',undefined,v=>{validResponse(shape(v,['version','manual','preview'])&&v.version==='manual-memory-input-v1'&&v.manual===true&&typeof v.preview==='boolean','Memory input capabilities');return v;});}
+    previewMemories(uid,body){integer(uid,'user_id');keys(body,['text'],['session_id']);text(body.text,'message',10000);if(body.session_id!==undefined&&body.session_id!==null)integer(body.session_id,'session_id');return this.call(`/users/${uid}/memories/preview`,'POST',body,v=>{validResponse(shape(v,['source_text','candidates','warnings'])&&v.source_text===body.text&&Array.isArray(v.candidates)&&v.candidates.length<=20&&v.candidates.every(c=>object(c)&&c.intent==='assert'&&abouts.includes(c.about)&&enums.layer.includes(c.layer)&&typeof c.value==='string'&&typeof c.evidence==='string')&&Array.isArray(v.warnings)&&v.warnings.every(w=>typeof w==='string'),'Memory preview');return v;},{timeout:900000});}
+    saveMemories(uid,body){integer(uid,'user_id');keys(body,['request_id','source_text','candidates'],['session_id']);text(body.request_id,'request_id',128);text(body.source_text,'message',10000);if(body.session_id!==undefined&&body.session_id!==null)integer(body.session_id,'session_id');validResponse(Array.isArray(body.candidates)&&body.candidates.length>=1&&body.candidates.length<=20,'Memory inputs');return this.call(`/users/${uid}/memories`,'POST',body,v=>{validResponse(shape(v,['request_id','memories','changes'])&&v.request_id===body.request_id&&Array.isArray(v.memories)&&Array.isArray(v.changes),'Saved memories');v.memories.forEach(m=>{response.memory(m);validResponse(m.user_id===uid,'Memory ownership');});return v;});}
     edit(uid,mid,fields,memory,reason='User edit'){
       integer(uid,'user_id');integer(mid,'value');if(typeof reason!=='string')throw new ApiError(400,'invalid_value','reason must be a string');
       return this.call(`/memories/${mid}`,'PATCH',{user_id:uid,fields:memoryFields(fields,memory),reason},v=>this.mutation(v,uid,mid));
@@ -162,13 +165,13 @@
     entries(){
       // The account prefix also holds raw appearance strings such as avatar="companion".
       // Decode only journal-owned records. Never reinterpret or remove other components' data.
-      const fixed=new Set(['migration:v1','session','strategy','create','ack-index','memory-view','memory-activity','recommendation-form']);
+      const fixed=new Set(['migration:v1','session','strategy','create','ack-index','memory-view','memory-activity','recommendation-form','memory-input','memory-input-draft','memory-input-result']);
       const owned=key=>fixed.has(key)||/^(?:draft|chat|chat-meta|end|ended|results|meta|result|rejected|archived-failure|failed-session):[\s\S]+$/.test(key);
       return Array.from({length:this.storage.length||0},(_,i)=>this.storage.key(i))
         .filter(key=>key?.startsWith(this.prefix)).map(key=>key.slice(this.prefix.length))
         .filter(owned).map(key=>[key,this.get(key)]);
     }
-    unresolved(){return this.entries().filter(([k,v])=>v&&(k==='create'||/^chat:\d+$/.test(k)||/^end:\d+$/.test(k))).map(([key,body])=>({key,body,meta:this.get(key.startsWith('chat:')?'chat-meta:'+key.slice(5):'meta:'+key)}));}
+    unresolved(){return this.entries().filter(([k,v])=>v&&(k==='create'||k==='memory-input'||/^chat:\d+$/.test(k)||/^end:\d+$/.test(k))).map(([key,body])=>({key,body,meta:this.get(key.startsWith('chat:')?'chat-meta:'+key.slice(5):'meta:'+key)}));}
     archivedFailures(){return this.entries().filter(([key])=>key.startsWith('archived-failure:')).map(([,record])=>record).sort((a,b)=>String(a.archived_at).localeCompare(String(b.archived_at)));}
     archiveFailedChat(sid,expectedRequestId){
       integer(sid,'session_id');const key='chat:'+sid,metaKey='chat-meta:'+sid,body=this.get(key),meta=this.get(metaKey);

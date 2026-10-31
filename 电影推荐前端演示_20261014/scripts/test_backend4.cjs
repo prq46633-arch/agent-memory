@@ -19,7 +19,7 @@ test('all 10 routes use the exact HTTP v1.0 method, path, query and body',async(
     return http({memory:f.memory({status:o.method==='DELETE'?'deleted':'active'}),change:f.log()});
   }});
   await a.health();await a.chat(body());await a.create({user_id:15002,request_id:'create-id'});await a.sessions(15002);await a.session(15002,72);await a.end(15002,72);await a.messages(15002,72,{last_n:10});await a.memories(15002,{status:'all',layer:'long',about:'self'});await a.edit(15002,3,{sentiment:'want',seen:'no',layer:'long',confidence:.5});await a.remove(15002,3,'手动 删除');
-  assert.deepEqual(calls.map(c=>[c[0].replace('http://127.0.0.1:8000/api/v1',''),c[1]]),[
+  assert.deepEqual(calls.map(c=>[c[0].replace('http://127.0.0.1:8002/api/v1',''),c[1]]),[
     ['/health','GET'],['/chat','POST'],['/sessions','POST'],['/sessions?user_id=15002','GET'],['/sessions/72?user_id=15002','GET'],['/sessions/72/end','POST'],['/sessions/72/messages?user_id=15002&last_n=10','GET'],['/users/15002/memories?status=all&layer=long&about=self','GET'],['/memories/3','PATCH'],['/memories/3?user_id=15002&reason=%E6%89%8B%E5%8A%A8+%E5%88%A0%E9%99%A4','DELETE']]);
   assert.ok(calls.every(c=>c[3]==='omit'));assert.deepEqual(calls[5][2],{user_id:15002});assert.equal(calls[9][2],undefined);assert.deepEqual(calls[8][2].fields,{sentiment:'want',seen:'no',layer:'long',confidence:.5});
 });

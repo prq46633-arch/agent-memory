@@ -1,19 +1,16 @@
 'use strict';
-// backend4 owns its data and handlers; demo retains its original domain model.
+// The production page connects only to the real backend. Legacy stores are retained.
 (function(){
   const {Backend4,Journal,integer,parseId,enums,memoryStatuses,validateChat,replayAllowed,canArchiveFailure,explain,ApiError}=MovieAPI;
-  let origin=MovieAPI.BACKEND4_ORIGIN;try{origin=MovieAPI.backendOrigin(localStorage.getItem('yingji:backend4:origin')||origin);}catch{}
-  const api=new Backend4({origin}),history=new MovieHistory.HistoryWindow();
+  const api=new Backend4({origin:MovieAPI.BACKEND4_ORIGIN}),history=new MovieHistory.HistoryWindow();
   const $=s=>document.querySelector(s),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const accountKey=`yingji:backend4:${encodeURIComponent(api.origin)}:user`;
-  if(localStorage.getItem(accountKey)===null&&localStorage.getItem('yingji:backend4:user')!==null)localStorage.setItem(accountKey,localStorage.getItem('yingji:backend4:user'));
   let uid=null,journal,sid=null,session=null,sessions=[],messages=[],memories=[],receipts=[],page='chat',epoch=0,busy=false,draft='',health=null,memoryStatus='active',memoryLayer='all',memoryAbout='all',memorySearch='',memorySort='confidence',mutation=null,activityWarning='',memoryReadError='',mobileTab='chat',healthAt=0,followBottom=true;
   try{const saved=localStorage.getItem(accountKey);if(saved)uid=parseId(saved);}catch{}
   if(uid){journal=new Journal(localStorage,uid,api.origin);sid=journal.get('session');if(sid!==null)integer(sid,'session_id');draft=journal.get('draft:'+sid,'');journal.prune();}
-  $('#user-select').hidden=true;
   $('#side-new').insertAdjacentHTML('afterend','<button class="button backend-hidden-entry" data-b4="hidden-sessions">Hidden sessions</button>');
   document.querySelectorAll('[data-page="library"]').forEach(b=>{b.disabled=true;b.title='backend4 Not supported';});
-  $('.subbar').insertAdjacentHTML('afterend',`<section class="backend-controls"><form id="backend-user-form"><label>backend4 User ID <input id="backend-user" inputmode="numeric" pattern="[0-9]+" required value="${uid||''}" aria-describedby="backend-notice"></label><button class="button">Connect user</button></form><label>Strategy <select id="backend-strategy"><option value="no">No Memory</option><option value="all">All Memory</option><option value="selective">Selective Memory</option></select></label><button class="button" id="backend-refresh">Refresh status</button><details class="backend-connection"><summary>Connection settings</summary><form id="backend-origin-form"><label>Local backend address<input id="backend-origin" type="url" required value="${esc(api.origin)}"></label><button class="button">Connect</button></form><p>Separate state for each address, user and mode.</p></details><p id="backend-notice" role="status" tabindex="-1"></p></section>`);
+  $('.subbar').insertAdjacentHTML('afterend',`<section class="backend-controls"><form id="backend-user-form"><label>User ID <input id="backend-user" inputmode="numeric" pattern="[0-9]+" required value="${uid||''}" aria-describedby="backend-notice"></label><button class="button">Connect user</button></form><label>Strategy <select id="backend-strategy"><option value="no">No Memory</option><option value="all">All Memory</option><option value="selective">Selective Memory</option></select></label><button class="button" id="backend-refresh">Refresh status</button><p id="backend-notice" role="status" tabindex="-1"></p></section>`);
   $('#backend-strategy').value=journal?.get('strategy','selective')||'selective';
   $('#backend-strategy').parentElement.insertAdjacentHTML('afterend','<button class="button" id="backend-strategy-help">Strategy guide</button>');
   $('#backend-strategy-help').onclick=()=>showDialog(BackendPresentation.strategyHelp());
@@ -91,13 +88,6 @@
     showDialog(BackendPresentation.recommendationForm({...saved,notes:draft||saved.notes||'',real:health.dependency_mode==='real',strategy:$('#backend-strategy').selectedOptions[0].textContent,newSession:!sid||ended()}));
     $('#recommend-genre').focus();
   }
-  async function connectRealRecommendations(){
-    const target='http://127.0.0.1:8002',result=await new Backend4({origin:target}).health();
-    if(result.dependency_mode!=='real')throw new ApiError(0,'real_backend_unavailable','The real recommendation service is not ready. Check the service and try connecting again.');
-    const targetAccount=`yingji:backend4:${encodeURIComponent(target)}:user`;
-    if(uid&&localStorage.getItem(targetAccount)===null)localStorage.setItem(targetAccount,String(uid));
-    localStorage.setItem('yingji:backend4:origin',target);location.reload();
-  }
   async function recommend(values,message){
     if(recommendationBlocked())throw new ApiError(409,'pending_request','Review the original pending request before asking for new recommendations.');
     journal.set('recommendation-form',values);
@@ -107,14 +97,14 @@
     await send();
     journal.clear('recommendation-form');
   }
-  function writable(){return !!uid&&['mock','real'].includes(health?.dependency_mode);}
+  function writable(){return !!uid&&health?.dependency_mode==='real';}
   function requireWrite(){if(!writable())throw new ApiError(0,'mode_unconfirmed','Backend mode is unconfirmed. Refresh service status before writing.');}
   function showDialog(html){$('#modal-content').innerHTML=html;decorateOrbitDialog();if(!$('#modal').open)$('#modal').showModal();}
   let dialogTrigger=null;
   document.addEventListener('click',event=>{
     const button=event.target.closest('button');
     if(!button||button.disabled||$('#modal').open||$('#history').open)return;
-    const name=['id','data-b4','data-edit4','data-remove4','data-memory-detail4','data-hide-session4','data-restore-session4','data-viewing'].find(key=>button.hasAttribute(key));
+    const name=['id','data-b4','data-edit4','data-remove4','data-memory-detail4','data-hide-session4','data-restore-session4','data-viewing','data-memory-input'].find(key=>button.hasAttribute(key));
     if(name)dialogTrigger={name,value:button.getAttribute(name),film:button.getAttribute('data-film')};
   },true);
   $('#modal').addEventListener('close',()=>requestAnimationFrame(()=>{
@@ -128,7 +118,7 @@
   function render(){
     const previous=$('#messages'),scrollTop=previous?.scrollTop||0,atBottom=followBottom||!previous||previous.scrollHeight-previous.scrollTop-previous.clientHeight<80;
     const p=pending(),meta=journal?.get('chat-meta:'+sid),create=journal?.get('create'),end=journal?.get('end:'+sid),failed=archivedFailure();
-    $('.subbar > span').textContent=health?.dependency_mode==='mock'?'Mock backend · Simulated picks, without real LLM extraction or web search':health?.dependency_mode==='real'?'Real dependencies · Review model results; Health alone does not verify model availability':`Backend mode: ${health?.dependency_mode||'Unknown'} · Read-only`;
+    $('.subbar > span').textContent=health?.dependency_mode==='real'?'Real dependencies · Review model results; Health alone does not verify model availability':'Real service unavailable · Read-only';
     $('#nav-count').textContent=memories.filter(m=>m.status==='active').length;
     document.querySelectorAll('[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===page));
     $('#view').setAttribute('aria-busy',String(busy));
@@ -145,7 +135,13 @@
   async function load({forceHealth=false,list=true,historyOnly=false,memoriesOnly=false}={}){
     const token=++epoch,selected=sid,jobs=[],names=[];
     const add=(name,promise)=>{names.push(name);jobs.push(promise);};
-    if(forceHealth||!health||Date.now()-healthAt>30000)add('health',api.health());
+    if(forceHealth||!health||Date.now()-healthAt>30000){
+      try{
+        const checked=await api.health();if(token!==epoch||selected!==sid)return;
+        if(checked.dependency_mode!=='real')throw new ApiError(503,'real_backend_required','The real movie service is not ready. Start the real backend, then refresh status.');
+        health=checked;healthAt=Date.now();
+      }catch(error){if(token!==epoch||selected!==sid)return;health=null;healthAt=0;throw error;}
+    }
     if(uid){
       if(list&&!historyOnly&&!memoriesOnly)add('sessions',api.sessions(uid));
       if(!historyOnly)add('memories',api.memories(uid,filters()));
@@ -239,8 +235,7 @@
   $('#backend-strategy').onchange=e=>{try{journal?.set('strategy',e.target.value);render();}catch(error){report(error);}};
   $('#backend-refresh').onclick=()=>task(()=>load({forceHealth:true}));
   $('#side-new').onclick=()=>task(()=>write(async()=>{await newSession();$('#history').close();}));
-  $('#backend-origin-form').onsubmit=e=>{e.preventDefault();try{localStorage.setItem('yingji:backend4:origin',MovieAPI.backendOrigin($('#backend-origin').value));location.reload();}catch(error){report(error);}};
-  $('#about').onclick=()=>showDialog(`<h2>How it works</h2><p>One interface, separate data. Demo includes a collection, watchlist and rule-based recommendations. Backend4 connects to a separate service with No, All and Selective strategies per turn.</p><p>Mock does not extract real preferences. Real means dependencies are configured, not that model availability is verified. Review extracted results in My Memory.</p><p>After a timeout or disconnect, review history and export recovery details first. History is not a request-status endpoint. Do not clear pending requests or use a new ID automatically. Partial success retains completed results.</p><p>History starts with the latest 20 turns and can expand to 200. Export the full history for earlier turns. Cursor pagination is not available.</p><p>Personal viewing supports catalog search, wanted films, viewing dates, rewatches and opinions on updated services. Manual memories, text import, pause/restore, task continuation and permanent session deletion remain unavailable.</p><button class="button primary" data-action="close">Got it</button>`);
+  $('#about').onclick=()=>showDialog(`<h2>How it works</h2><p>This app connects directly to the real movie service. Choose No Memory, All Memory or Selective Memory for each turn.</p><p>Your conversations, saved preferences and viewing records belong to the selected user. Review extracted preferences in My Memory.</p><p>After a timeout or disconnect, review history and export recovery details first. History is not a request-status endpoint. Do not clear pending requests or use a new ID automatically. Partial success retains completed results.</p><p>History starts with the latest 20 turns and can expand to 200. Export the full history for earlier turns. Cursor pagination is not available.</p><p>Personal viewing supports catalog search, wanted films, viewing dates, rewatches and opinions on updated services. Manual memory entry and text preview/save are available in My Memory. Pause/restore, task continuation and permanent session deletion remain unavailable.</p><button class="button primary" data-action="close">Got it</button>`);
   document.addEventListener('change',e=>{
     if(e.target.id==='backend-session')task(()=>selectSession(e.target.value));
     if(['backend-memory-status','backend-memory-layer','backend-memory-about'].includes(e.target.id)){if(e.target.id==='backend-memory-status')memoryStatus=e.target.value;if(e.target.id==='backend-memory-layer')memoryLayer=e.target.value;if(e.target.id==='backend-memory-about')memoryAbout=e.target.value;memories=[];saveMemoryView();task(()=>load({list:false,memoriesOnly:true}));}if(e.target.id==='backend-memory-sort'){memorySort=e.target.value;saveMemoryView();render();}
@@ -255,6 +250,7 @@
     if(b.dataset.page&&['chat','memory','watch'].includes(b.dataset.page)){if($('#modal').open)$('#modal').close();page=b.dataset.page;render();return;}
     if(busy)return;
     if(viewing.click(b))return;
+    if(memoryInput.click(b))return;
     if(b.dataset.mobile){mobileTab=b.dataset.mobile;render();return;}
     if(b.dataset.prompt){draft=b.dataset.prompt;journal?.set('draft:'+sid,draft);render();$('#backend-message').focus();return;}
     if(b.dataset.b4Session||b.dataset.pendingSession){task(()=>selectSession(b.dataset.b4Session||b.dataset.pendingSession));return;}
@@ -267,7 +263,7 @@
     if(b.dataset.remove4){removeDialog(parseId(b.dataset.remove4,'value'));return;}
     if(b.dataset.b4==='recommend'){try{openRecommendation();}catch(error){report(error);}return;}
     const actions={
-      'connect-real':connectRealRecommendations,
+      'manual-memory':()=>memoryInput.open('manual'),
       'hide-session':()=>write(()=>changeVisibility(sid,true)),
       'hidden-sessions':openHiddenSessions,
       'inspect-session':inspectSession,activity:openActivity,capabilities:()=>showDialog(BackendPresentation.capabilities()),lifecycle:()=>showDialog(BackendPresentation.lifecycle()),'strategy-help':()=>showDialog(BackendPresentation.strategyHelp()),
@@ -283,6 +279,7 @@
   document.addEventListener('change',e=>{viewing.change(e);});
   document.addEventListener('submit',e=>{
     if(viewing.submit(e))return;
+    if(memoryInput.submit(e))return;
     if(e.target.id==='backend-archive-failure'){
       e.preventDefault();if(busy)return;
       const form=e.target,selected=parseId(form.dataset.sid,'session_id'),requestId=form.dataset.requestId;
@@ -305,5 +302,6 @@
   });
   window.addEventListener('storage',e=>{if(e.key?.startsWith(journal?.prefix)&&!busy){receipts=journal.get('results:'+sid,[]);render();}});
   const viewing=PersonalViewing.create({api,context:()=>({uid,busy,epoch}),refresh:render,dialog:showDialog,task,write,report});
+  const memoryInput=MemoryInputUI.create({api,context:()=>({uid,sid,sessions,journal,busy,epoch,ended:ended()}),dialog:showDialog,task,write,report,onSaved:async()=>{page='memory';memoryStatus='active';memoryLayer='all';memoryAbout='all';memorySearch='';saveMemoryView();await load({list:false,memoriesOnly:true});}});
   render();task(load);if(!uid)report('Enter a positive integer backend4 user ID. Once connected, you can create a test session.');
 })();

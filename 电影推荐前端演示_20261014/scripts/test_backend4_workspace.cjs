@@ -16,7 +16,7 @@ function seed(x){
  try{
   await scenario('new session acknowledgements remain stored but are not rendered or exported as chat confirmations',async x=>{
    const {page}=x;await page.click('[data-b4="new"]');await idle(page);
-   const created=x.calls.find(c=>c.method==='POST'&&c.p==='/api/v1/sessions'),prefix='yingji:backend4:'+encodeURIComponent('http://127.0.0.1:8000')+':15002:';
+   const created=x.calls.find(c=>c.method==='POST'&&c.p==='/api/v1/sessions'),prefix='yingji:backend4:'+encodeURIComponent('http://127.0.0.1:8002')+':15002:';
    const stored=()=>page.evaluate(({prefix,id})=>({result:JSON.parse(localStorage.getItem(prefix+'result:'+id)),index:JSON.parse(localStorage.getItem(prefix+'ack-index'))}),{prefix,id:created.b.request_id});
    const before=await stored();assert.equal(before.result.session_id,72);assert.ok(before.index.includes(created.b.request_id));
    for(const reload of [false,true]){
@@ -24,7 +24,7 @@ function seed(x){
     const count=writes(x).length;await page.click('[data-b4="activity"]');await idle(page);
     assert.equal(await modal(page).isVisible(),true,await page.locator('#backend-notice').innerText());
     assert.ok((await modal(page).innerText()).includes('Chat confirmations · 0'));
-    const activity=await downloaded(page,'#modal [data-b4="export-activity"]');assert.deepEqual(activity.chat,[]);assert.equal(activity.user_id,15002);assert.equal(activity.origin,'http://127.0.0.1:8000');
+    const activity=await downloaded(page,'#modal [data-b4="export-activity"]');assert.deepEqual(activity.chat,[]);assert.equal(activity.user_id,15002);assert.equal(activity.origin,'http://127.0.0.1:8002');
     const recovery=await downloaded(page,'#modal [data-b4="export-pending"]');assert.deepEqual(recovery.requests,[]);assert.equal(writes(x).length,count);await closeDialog(page);
    }
    assert.deepEqual(await stored(),before);assert.equal(writes(x).length,1);
@@ -52,7 +52,7 @@ function seed(x){
    await page.click('[data-strategy4="all"]');assert.equal(await page.inputValue('#backend-strategy'),'all');
    await page.click('[data-page="memory"]');await page.click('[data-b4="lifecycle"]');assert.equal(await page.locator('.backend-layer-map li').count(),3);
    await closeDialog(page);assert.equal(x.calls.length,before);assert.equal(writes(x).length,0);
-   await page.evaluate(()=>localStorage.removeItem('yingji:backend4:'+encodeURIComponent('http://127.0.0.1:8000')+':user'));await page.reload();await page.locator('[data-b4="capabilities"]:enabled').waitFor();
+   await page.evaluate(()=>localStorage.removeItem('yingji:backend4:'+encodeURIComponent('http://127.0.0.1:8002')+':user'));await page.reload();await page.locator('[data-b4="capabilities"]:enabled').waitFor();
    await page.click('[data-b4="capabilities"]');await page.click('#modal [data-b4="activity"]');await page.locator('#backend-modal-error').waitFor();assert.ok((await page.locator('#backend-modal-error').innerText()).includes('Connect a backend4 user first'));assert.equal(writes(x).length,0);
   });
   await scenario('combined status/layer/about filters reach HTTP and persist; search/sort stay local',async x=>{
@@ -69,7 +69,7 @@ function seed(x){
   await scenario('memory export includes exactly the visible result and its filters',async x=>{
    seed(x);await x.page.click('[data-page="memory"]');await x.page.click('[data-b4="refresh-memories"]');await idle(x.page);
    await x.page.fill('#backend-memory-search','sci-fi');const data=await downloaded(x.page,'[data-b4="export-memories"]');
-   assert.equal(data.format,'yingji-memory-snapshot-v1');assert.equal(data.user_id,15002);assert.equal(data.origin,'http://127.0.0.1:8000');assert.deepEqual(data.memories.map(m=>m.memory_id),[4]);assert.equal(data.search,'sci-fi');assert.equal(writes(x).length,0);
+   assert.equal(data.format,'yingji-memory-snapshot-v1');assert.equal(data.user_id,15002);assert.equal(data.origin,'http://127.0.0.1:8002');assert.deepEqual(data.memories.map(m=>m.memory_id),[4]);assert.equal(data.search,'sci-fi');assert.equal(writes(x).length,0);
   });
   await scenario('four-field edit sends reason separately and records the actual eight-field log across reload',async x=>{
    const {page}=x;await page.click('[data-page="memory"]');await page.click('[data-edit4="3"]');await page.fill('[name="confidence"]','0.81');await page.fill('[name="reason"]','Corrected after review');await page.click('#backend-edit button');await modal(page).waitFor({state:'hidden'});await idle(page);
@@ -101,7 +101,7 @@ function seed(x){
    await x.page.click('[data-b4="activity"]');assert.ok((await modal(x.page).innerText()).includes('Pending requests · 1'));
    const recovery=await downloaded(x.page,'#modal [data-b4="export-pending"]');assert.deepEqual(recovery.requests[0].body,body);await closeDialog(x.page);
    await x.page.click('#backend-strategy-help');await x.page.click('[data-strategy4="all"]');assert.equal(x.calls.filter(c=>c.p==='/api/v1/chat').length,1);
-   assert.deepEqual(await x.page.evaluate(prefix=>JSON.parse(localStorage.getItem(prefix+'chat:72')),`yingji:backend4:${encodeURIComponent('http://127.0.0.1:8000')}:15002:`),body);
+   assert.deepEqual(await x.page.evaluate(prefix=>JSON.parse(localStorage.getItem(prefix+'chat:72')),`yingji:backend4:${encodeURIComponent('http://127.0.0.1:8002')}:15002:`),body);
   });
   await scenario('confirmed receipt pipeline retains unknown partial states and end changes retain five fields',async x=>{
    x.s.chatMode='partial';await send(x.page,'Partial result');await x.page.locator('#backend-message:enabled').waitFor();
@@ -127,7 +127,7 @@ function seed(x){
     await x.page.setViewportSize({width,height:900});assert.ok(await x.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'memory overflow '+width);
     await x.page.click('[data-b4="capabilities"]');assert.ok(await modal(x.page).evaluate(el=>el.scrollWidth<=el.clientWidth+1),'dialog overflow '+width);await closeDialog(x.page);
    }
-   await x.page.selectOption('#mode-select','demo');await x.page.locator('#message-input').waitFor();assert.equal(await x.page.locator('.backend-workspace').count(),0);await x.page.click('[data-page="library"]');assert.equal(await x.page.locator('.feature-card').count(),1);
+   assert.equal(await x.page.locator('#mode-select').count(),0);assert.equal(await x.page.locator('.backend-workspace').count(),1);
   });
   await scenario('keyboard dismissal restores focus after rendering and local activity stays with its user',async x=>{
    await x.page.click('[data-b4="capabilities"]');await closeDialog(x.page);await x.page.waitForFunction(()=>document.activeElement?.dataset.b4==='capabilities');

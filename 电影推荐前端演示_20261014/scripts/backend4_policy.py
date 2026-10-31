@@ -367,6 +367,7 @@ def create_app(config, *, movie_module=None, dependencies, dialogue_enabled=None
     from backend4_sessions import initialize_visibility, install_visibility_routes
     from backend4_dialogue import dialogue_chat_turn
     from backend4_viewing import initialize_viewing, install_viewing_routes
+    from backend4_memory_inputs import initialize_memory_inputs, install_memory_input_routes
 
     if dialogue_enabled is None:
         dialogue_enabled = dependencies.mode == 'real'
@@ -390,6 +391,7 @@ def create_app(config, *, movie_module=None, dependencies, dialogue_enabled=None
             runtime.start()
             runtime.run_sync(lambda r: initialize_visibility(r.store.conn))
             runtime.run_sync(lambda r: initialize_viewing(r.store.conn))
+            runtime.run_sync(lambda r: initialize_memory_inputs(r.store.conn))
             app.state.runtime = runtime
             yield
         finally:
@@ -399,4 +401,5 @@ def create_app(config, *, movie_module=None, dependencies, dialogue_enabled=None
     app.router.lifespan_context = lifespan
     install_visibility_routes(app)
     install_viewing_routes(app)
+    install_memory_input_routes(app)
     return app

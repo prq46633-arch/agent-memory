@@ -20,14 +20,14 @@ check('contradictory, unsupported and oversized choices are rejected',()=>{
   assert.throws(()=>prompt({genre:'<script>'}),/listed genre/);
   assert.throws(()=>prompt({notes:'x'.repeat(10000)}),/10,000/);
 });
-check('form escapes saved input and clearly distinguishes simulated picks',()=>{
+check('form escapes saved input and offers only real recommendations',()=>{
   const html=form({real:false,notes:'</textarea><script>alert(1)</script>',newSession:true});
   assert.ok(html.includes('&lt;/textarea&gt;'));assert.ok(!html.includes('<script>'));
-  assert.match(html,/Mock simulation/);assert.match(html,/A new session will be created/);
+  assert.match(html,/Real model/);assert.doesNotMatch(html,/Mock simulation|Try simulated/);assert.match(html,/A new session will be created/);
 });
 const chatCalls=x=>x.calls.filter(c=>c.p==='/api/v1/chat');
 const posts=x=>x.calls.filter(c=>c.method==='POST');
-const prefix='yingji:backend4:'+encodeURIComponent('http://127.0.0.1:8000')+':15002:';
+const prefix='yingji:backend4:'+encodeURIComponent('http://127.0.0.1:8002')+':15002:';
 (async()=>{
   const browser=await chromium.launch({headless:true,channel:process.env.BROWSER_CHANNEL||'msedge'});
   async function scenario(name,options,fn){
@@ -73,24 +73,10 @@ const prefix='yingji:backend4:'+encodeURIComponent('http://127.0.0.1:8000')+':15
       const pending=await x.page.evaluate(prefix=>JSON.parse(localStorage.getItem(prefix+'chat:72')),prefix);
       assert.deepEqual(pending,original);assert.equal(await x.page.locator('[data-b4="recommend"]').isDisabled(),true);
     });
-    await scenario('real-model connection probes health and preserves each origin account and draft',{existing:true},async x=>{
-      const realAccount='yingji:backend4:'+encodeURIComponent('http://127.0.0.1:8002')+':user',calls=[];
-      await x.page.evaluate(key=>localStorage.setItem(key,'42'),realAccount);await x.page.fill('#backend-message','Mock-only draft');
-      await x.context.route('http://127.0.0.1:8002/**',async route=>{
-        const r=route.request();calls.push(r.method());assert.equal(r.method(),'GET');
-        const data=r.url().endsWith('/health')?{status:'ok',dependency_mode:'real'}:r.url().includes('/sessions?')?{sessions:[]}:{memories:[]};
-        await route.fulfill({contentType:'application/json',body:JSON.stringify(data)});
-      });
-      await x.page.click('[data-b4="connect-real"]');await x.page.locator('[data-b4="recommend"]:enabled').waitFor();
-      assert.equal(await x.page.inputValue('#backend-user'),'42');assert.ok(calls.length>=1);assert.equal(posts(x).length,0);
-      assert.equal(await x.page.evaluate(prefix=>JSON.parse(localStorage.getItem(prefix+'draft:72')),prefix),'Mock-only draft');
-      assert.equal(await x.page.inputValue('#backend-message'),'');
-    });
-    await scenario('an unavailable real service leaves the current connection unchanged',{existing:true},async x=>{
+    await scenario('an unavailable real service disables picks without offering a simulated fallback',{existing:true},async x=>{
       await x.context.route('http://127.0.0.1:8002/**',route=>route.abort('failed'));
-      await x.page.click('[data-b4="connect-real"]');await idle(x.page);
-      assert.match(await x.page.locator('#backend-notice').innerText(),/network|connect|Network/i);
-      assert.equal(await x.page.locator('[data-b4="connect-real"]').count(),1);assert.equal(posts(x).length,0);
+      await x.page.click('#backend-refresh');await x.page.locator('#view[aria-busy="false"]').waitFor();
+      assert.equal(await x.page.locator('[data-b4="connect-real"]').count(),0);assert.equal(await x.page.locator('[data-b4="recommend"]').isDisabled(),true);assert.equal(posts(x).length,0);
     });
     console.log(`${passed} recommendation checks passed. Browser cases use contract doubles, not real model calls.`);
   }finally{await browser.close();}

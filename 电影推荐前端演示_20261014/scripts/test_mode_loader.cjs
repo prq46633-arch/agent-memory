@@ -14,10 +14,10 @@ function boot({mode='backend4',storageBlocked=false,missing,build='test-build'}=
   const select=element('select'),body=element('body');body.dataset={};body.append=script=>scripts.push(script);
   const noop=()=>{};
   class Journal{prune(){}archiveFailedChat(){}}
-  class Backend4{visibility(){}}
+  class Backend4{visibility(){}saveMemories(){}}
   const presentation=Object.fromEntries(['chat','workspace','memoryPanel','pendingCenter','activity','sessionDetails','memoryDetails','strategyHelp','failedRequestReview'].map(key=>[key,noop]));
   const scope={document:{documentElement:{dataset:{appBuild:build}},body,querySelector:selector=>selector==='#view'?view:select,createElement:element},
-    PersonalViewing:{create:noop},MovieAPI:{request:noop,Backend4,Journal,canArchiveFailure:noop},MovieHistory:{HistoryWindow:noop},MovieUI:{chatLayout:noop},BackendPresentation:presentation,DemoCopy:{text:noop},
+    MemoryInputUI:{create:noop},PersonalViewing:{create:noop},MovieAPI:{request:noop,Backend4,Journal,canArchiveFailure:noop},MovieHistory:{HistoryWindow:noop},MovieUI:{chatLayout:noop},BackendPresentation:presentation,DemoCopy:{text:noop},
     localStorage:{getItem(key){if(storageBlocked)throw Error('storage denied');return saved.get(key)??null;},setItem:(k,v)=>saved.set(k,v)},
     location:{reload(){reloads++;}},
     window:{addEventListener:(name,fn)=>listeners.set(name,fn),removeEventListener:name=>listeners.delete(name)},
@@ -47,9 +47,10 @@ test('a missing personal-viewing module stops startup and retains pending reques
   assert.match(b.text(),/viewing-ui.js/);
   assert.equal(b.saved.get('pending-request'),'keep-original-body');
 });
-test('both modes load the selected script and remove startup guards after rendering',()=>{
-  for(const mode of ['demo','backend4']){
-    const b=boot({mode});assert.match(b.scripts[0].src,mode==='demo'?/app\.js\?v=test-build$/:/backend4-ui\.js\?v=test-build$/);
+test('fresh and legacy mode preferences always load the real backend application',()=>{
+  for(const mode of ['demo','backend4',null,'unexpected']){
+    const b=boot({mode});assert.match(b.scripts[0].src,/backend4-ui\.js\?v=test-build$/);
+    assert.equal(b.select.onchange,undefined);assert.equal(b.saved.get('yingji:mode'),mode);
     b.render();assert.equal(b.listeners.size,0);assert.equal(b.timers.size,0);assert.equal(b.view.children.length,0);
   }
 });
@@ -76,7 +77,7 @@ test('a stale or missing shared component stops before loading the mode script a
     const b=boot({missing});assert.match(b.text(),/missing or out of date/);assert.match(b.text(),/Unavailable components:/);
     assert.equal(b.scripts.length,0);assert.equal(b.saved.get('pending-request'),'keep-original-body');assert.equal(b.listeners.size,0);
   }
-  const b=boot({mode:'demo',missing:'DemoCopy'});assert.match(b.text(),/demo-copy\.js/);assert.equal(b.scripts.length,0);
+  const b=boot({mode:'demo',missing:'DemoCopy'});assert.equal(b.scripts.length,1);assert.match(b.scripts[0].src,/backend4-ui\.js/);
 });
 test('runtime diagnostics include the build, mode, actual exception and file location as text',()=>{
   const b=boot();b.error('error',{message:'Journal.prune is not a function <script>',filename:'http://127.0.0.1:8765/static/backend4-ui.js',lineno:12,colno:8});

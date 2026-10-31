@@ -246,6 +246,8 @@ def main(argv=None):
                       'dialogue_sha256':hashlib.sha256((PROJECT/'scripts/backend4_dialogue.py').read_bytes()).hexdigest(),
                       'session_visibility':'persistent-hide-restore-v1',
                       'viewing_version':VIEWING_VERSION,
+                      'memory_input_version':'manual-memory-input-v1',
+                      'memory_input_sha256':hashlib.sha256((PROJECT/'scripts/backend4_memory_inputs.py').read_bytes()).hexdigest(),
                       'viewing_sha256':hashlib.sha256((PROJECT/'scripts/backend4_viewing.py').read_bytes()).hexdigest(),
                       'session_visibility_sha256':hashlib.sha256((PROJECT/'scripts/backend4_sessions.py').read_bytes()).hexdigest(),
                       'work_dir':str(work)}), flush=True)

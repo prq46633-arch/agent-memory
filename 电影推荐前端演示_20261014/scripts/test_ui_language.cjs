@@ -24,11 +24,11 @@ const waitLanguage=(page,value)=>page.waitForFunction(value=>document.documentEl
    await page.selectOption('#ui-language-select','zh');await waitLanguage(page,'zh-CN');
   });
   await check('raw input and model text are never translated; request remains five fields',async()=>{
+   s.reply='Save';
    await send(page,'Save');await idle(page);
    const sent=chats(x).at(-1).b;
    assert.deepEqual(Object.keys(sent).sort(),['message','request_id','session_id','strategy','user_id']);
    assert.equal(sent.message,'Save');
-   await page.locator('.assistant-text').last().evaluate(el=>{el.textContent='Save';});
    await page.selectOption('#ui-language-select','en');await waitLanguage(page,'en');
    await page.selectOption('#ui-language-select','zh');await waitLanguage(page,'zh-CN');
    assert.equal(await page.locator('.assistant-text').last().textContent(),'Save');
@@ -57,14 +57,14 @@ const waitLanguage=(page,value)=>page.waitForFunction(value=>document.documentEl
    const edit=x.calls.filter(c=>c.method==='PATCH').at(-1);assert.equal(edit.b.fields.sentiment,'dislike');
    await page.selectOption('#ui-language-select','zh');await waitLanguage(page,'zh-CN');
   });
-  await check('language survives reload and mode changes without changing account or session',async()=>{
+  await check('language survives reload and page changes without changing account or session',async()=>{
    const account=await page.locator('#backend-user').inputValue();await page.reload();await idle(page);
    assert.equal(await page.locator('#ui-language-select').inputValue(),'zh');
    assert.equal(await page.locator('#backend-user').inputValue(),account);
-   await page.selectOption('#mode-select','demo');await page.locator('#message-input').waitFor();
+   await page.click('[data-page="memory"]');await page.locator('#backend-memory-search').waitFor();
    await waitLanguage(page,'zh-CN');assert.match(await page.locator('nav [data-page="chat"]').textContent(),/电影对话/);
    await page.selectOption('#ui-language-select','en');await waitLanguage(page,'en');
-   await page.selectOption('#mode-select','backend4');await idle(page);assert.equal(await page.locator('#ui-language-select').inputValue(),'en');
+   await page.click('[data-page="chat"]');await idle(page);assert.equal(await page.locator('#ui-language-select').inputValue(),'en');assert.equal(await page.locator('#mode-select').count(),0);
   });
   await check('phone and desktop layouts keep the keyboard-accessible language switch visible',async()=>{
    await page.selectOption('#ui-language-select','zh');await waitLanguage(page,'zh-CN');

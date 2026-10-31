@@ -253,6 +253,19 @@ dialog .reason-caption { font-size:11px; }
 .session-delete { display:grid; place-items:center; width:36px; height:36px; flex-shrink:0; border-radius:10px; color:var(--danger); }
 .session-delete:hover { background:#733c5266; }
 .backend-hidden-entry { margin:12px 0; min-height:44px; }
+.memory-input-dialog { max-width:680px; }
+.memory-input-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.memory-input-dialog label { display:grid; gap:6px; margin:12px 0; }
+.memory-input-dialog input,.memory-input-dialog select,.memory-input-dialog textarea { width:100%; min-width:0; }
+.memory-input-dialog small { display:block; color:var(--muted); }
+.memory-input-dialog #memory-input-error { padding:10px; margin:12px 0; border:1px solid var(--danger); border-radius:10px; color:var(--danger); }
+.memory-input-dialog .memory-input-candidate { display:flex; align-items:flex-start; gap:12px; padding:14px; border:1px solid var(--line); border-radius:12px; }
+.memory-input-candidate input[type="checkbox"] { width:24px; height:24px; margin:4px; flex-shrink:0; }
+.memory-input-candidate span { min-width:0; overflow-wrap:anywhere; }
+.memory-input-candidate q { display:block; margin-top:8px; }
+.memory-input-dialog pre { max-height:260px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; }
+.memory-input-dialog button { min-height:44px; }
+@media(max-width:480px){.memory-input-grid{grid-template-columns:1fr}.memory-input-dialog .dialog-actions{flex-wrap:wrap}.memory-input-dialog .dialog-actions button{flex:1}}
 .backend-hide-session { flex-shrink:0; min-width:56px; min-height:44px; }
 .backend-hidden-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 0; border-bottom:1px solid var(--line); }
 .backend-hidden-row small { display:block; margin-top:6px; }
