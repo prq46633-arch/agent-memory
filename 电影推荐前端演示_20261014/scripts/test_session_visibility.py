@@ -61,6 +61,25 @@ class VisibilityTests(unittest.TestCase):
                     for table in ('users', 'sessions', 'messages', 'memories', 'memory_log',
                                   'processed_turns', 'turn_requests', 'sqlite_sequence')}
 
+    def test_session_labels_skip_greetings_and_never_include_another_users_text(self):
+        def seed(r):
+            r.store.append_message(7, self.sid, 1, 'user', '你好！')
+            r.store.append_message(7, self.sid, 2, 'user', '我想看科幻电影，不要恐怖片')
+            r.store.append_message(8, self.other, 1, 'user', 'Other user private topic')
+        self.client.app.state.runtime.run_sync(seed)
+        before = self.snapshot()
+        response = self.client.get('/api/v1/sessions/labels', params={'user_id': 7})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json(), {'labels': [{'session_id': self.sid, 'preview': '我想看科幻电影，不要恐怖片'}]})
+        self.assertEqual(before, self.snapshot())
+        self.assertEqual(self.client.get('/api/v1/sessions/labels?user_id=7&extra=1').status_code, 400)
+
+    def test_empty_and_hidden_session_labels_keep_the_original_ids(self):
+        self.change('hide')
+        response = self.client.get('/api/v1/sessions/labels', params={'user_id': 7})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json(), {'labels': [{'session_id': self.sid, 'preview': ''}]})
+
     def test_hide_restore_repeated_calls_preserve_all_business_rows_and_history(self):
         body = {'user_id': 7, 'session_id': self.sid, 'request_id': 'chat-one',
                 'message': 'Recommend one movie', 'strategy': 'no'}

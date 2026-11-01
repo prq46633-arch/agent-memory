@@ -23,6 +23,27 @@ def install_visibility_routes(app):
     # Application routes take precedence without mutating the shared pinned router.
     router = APIRouter(prefix='/api/v1')
 
+    @router.get('/sessions/labels')
+    def session_labels(request: Request, user_id: str | None = None):
+        params = request.query_params
+        if set(params) != {'user_id'} or len(params.getlist('user_id')) != 1:
+            raise HTTPDTOError('invalid_request')
+        owner = _positive_query_id(user_id, 'invalid_user_id')
+
+        def read(resources):
+            resources.store.list_sessions(owner)  # Same ownership check as history.
+            greetings = ('你好', '您好', '嗨', '谢谢', '好的', 'hello', 'hi', 'hey', 'thanks', 'thank you', 'ok', 'okay')
+            placeholders = ','.join('?' for _ in greetings)
+            rows = resources.store.conn.execute(f'''SELECT s.session_id,
+                (SELECT substr(m.text,1,400) FROM messages m
+                 WHERE m.session_id=s.session_id AND m.role='user'
+                 AND lower(trim(m.text, ' '||char(9)||char(10)||char(13)||'，。！？,.!?')) NOT IN ({placeholders})
+                 ORDER BY m.turn_id,m.message_id LIMIT 1) AS preview
+                FROM sessions s WHERE s.user_id=? ORDER BY s.started_at DESC,s.session_id DESC''',
+                (*greetings, owner))
+            return {'labels': [{'session_id': r['session_id'], 'preview': r['preview'] or ''} for r in rows]}
+        return _runtime(request).run_sync(read)
+
     @router.get('/sessions')
     def list_sessions(request: Request, user_id: str | None = None,
                       visibility: str = 'visible'):

@@ -38,7 +38,7 @@
     let preview=null,lastMode='manual';
     const ctx=()=>{const c=context();if(!c.uid||!c.journal)throw Error(t('Connect a user first.'));return c;};
     const select=(name,label,values,current)=>`<label for="mi-${name}">${t(label)}<select id="mi-${name}" name="${name}">${Object.entries(values).map(([v,title])=>`<option value="${v}" ${v===current?'selected':''}>${t(title)}</option>`).join('')}</select></label>`;
-    function scope(selected){return select('session_id','Session scope',{'':'No session',...Object.fromEntries(ctx().sessions.filter(s=>!s.ended_at).map(s=>[s.session_id,t('Session')+' '+s.session_id]))},String(selected||''));}
+    function scope(selected){return select('session_id','Session scope',{'':'No session',...Object.fromEntries(ctx().sessions.filter(s=>!s.ended_at).map(s=>[s.session_id,s.displayName||(root.SessionLabels?.name(s))||(t('Session')+' '+s.session_id)]))},String(selected||''));}
     function shell(title,html){dialog(`<section class="memory-input-dialog" data-i18n-skip><h2>${t(title)}</h2><div id="memory-input-error" role="alert" tabindex="-1" hidden></div>${html}</section>`);}
     function error(e){const box=document.querySelector('#memory-input-error');if(box){box.hidden=false;box.textContent=e.message||String(e);box.focus();}else report(e);}
     function values(form){return Object.fromEntries(new FormData(form));}

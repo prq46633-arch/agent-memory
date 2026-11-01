@@ -5,6 +5,7 @@
   const api=new Backend4({origin:MovieAPI.BACKEND4_ORIGIN}),history=new MovieHistory.HistoryWindow();
   const $=s=>document.querySelector(s),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const accountKey=`yingji:backend4:${encodeURIComponent(api.origin)}:user`;
+  let sessionPreviews=new Map();
   let uid=null,journal,sid=null,session=null,sessions=[],messages=[],memories=[],receipts=[],page='chat',epoch=0,busy=false,draft='',health=null,memoryStatus='active',memoryLayer='all',memoryAbout='all',memorySearch='',memorySort='confidence',mutation=null,activityWarning='',memoryReadError='',mobileTab='chat',healthAt=0,followBottom=true;
   try{const saved=localStorage.getItem(accountKey);if(saved)uid=parseId(saved);}catch{}
   if(uid){journal=new Journal(localStorage,uid,api.origin);sid=journal.get('session');if(sid!==null)integer(sid,'session_id');draft=journal.get('draft:'+sid,'');journal.prune();}
@@ -22,6 +23,9 @@
     if(['confidence','updated','subject'].includes(saved.sort))memorySort=saved.sort;
     if(typeof saved.search==='string')memorySearch=saved.search;
   }
+  function sessionPreview(s){return sessionPreviews.get(s.session_id)||(s.session_id===sid?SessionLabels.preview(messages):'');}
+  function sessionName(s){return s?SessionLabels.name(s,sessionPreview(s)):((AppI18n.language==='zh')?'当前对话':'Current conversation');}
+  function sessionLabel(s){return SessionLabels.label(s,sessionPreview(s));}
   function filters(){return {status:memoryStatus,...(memoryLayer==='all'?{}:{layer:memoryLayer}),...(memoryAbout==='all'?{}:{about:memoryAbout})};}
   function saveMemoryView(){try{journal?.set('memory-view',{status:memoryStatus,layer:memoryLayer,about:memoryAbout,sort:memorySort,search:memorySearch});}catch{report('Memory filters could not be saved. They still apply until you reload.');}}
   function rememberOperation(result){
@@ -46,7 +50,7 @@
     requireUser();const token=epoch,owner=uid;
     const result=await api.sessions(owner,{visibility:'hidden'});
     if(token!==epoch||owner!==uid)return;
-    showDialog(`<h2>Hidden sessions</h2><p>Hidden sessions stay saved with their messages and memories. Restore a session to show it in your history again.</p><div class="backend-hidden-list">${result.sessions.map(s=>`<article class="backend-hidden-row"><span><strong>Session ${s.session_id}</strong><small>${s.turn_count} turns · ${s.ended_at?'Ended':'Open'}</small></span><button class="button" data-restore-session4="${s.session_id}">Restore session ${s.session_id}</button></article>`).join('')||'<p>No hidden sessions.</p>'}</div>`);
+    showDialog(`<h2>Hidden sessions</h2><p>Hidden sessions stay saved with their messages and memories. Restore a session to show it in your history again.</p><div class="backend-hidden-list">${result.sessions.map(s=>`<article class="backend-hidden-row"><span><strong data-i18n-skip>${esc(sessionName(s))}</strong><small>${s.turn_count} turns · ${s.ended_at?'Ended':'Open'}</small></span><button class="button" data-restore-session4="${s.session_id}" aria-label="${esc(sessionName(s))}">Restore</button></article>`).join('')||'<p>No hidden sessions.</p>'}</div>`);
   }
   async function changeVisibility(selected,hidden){
     requireUser();
@@ -132,17 +136,17 @@
     (button||$('#backend-memory-search')||$('#backend-message'))?.focus();
   }));
   const fieldsView=BackendPresentation.fields,statusView=BackendPresentation.status,cards=BackendPresentation.cards,historyView=BackendPresentation.message;
-  function receiptView(){return receipts.length?`<details class="backend-receipts"><summary>Confirmed local receipts · Latest ${receipts.length} turns</summary><p>These responses were confirmed in this browser. Execution states in backend history remain unknown.</p>${receipts.map(r=>`<details class="backend-message" data-receipt="${esc(r.request_id)}"><summary>Turn ${esc(r.turn_id)} · Local receipt: ${esc(r.status)}</summary>${r.status==='partial_success'?'<p class="backend-warning">This turn partly succeeded. The reply and picks are retained; do not resubmit the whole turn.</p>':''}<p data-i18n-skip>${esc(r.reply)}</p>${BackendPresentation.pipeline(r)}${fieldsView(r,['request_id','session_id','turn_id','strategy','recommendation_status','usage_feedback_status','write_status','failed_steps','used_memory_ids'])}</details>`).join('')}</details>`:'';}
   function endView(){const r=journal?.get('ended:'+sid);return r?`<details class="backend-status" id="backend-end-changes"><summary>Last session-end receipt · ${r.changes.length} memory changes</summary>${r.changes.map(c=>`<h3>Memory ${c.memory_id} · ${esc(c.op)}</h3><p>${esc(c.reason)}</p>${BackendPresentation.diff(c.before,c.after)}`).join('')||'<p>No new changes.</p>'}</details>`:'';}
   function render(){
     const previous=$('#messages'),scrollTop=previous?.scrollTop||0,atBottom=followBottom||!previous||previous.scrollHeight-previous.scrollTop-previous.clientHeight<80;
     const p=pending(),meta=journal?.get('chat-meta:'+sid),create=journal?.get('create'),end=journal?.get('end:'+sid),failed=archivedFailure();
-    $('.subbar > span').textContent=health?.dependency_mode==='real'?'Real dependencies · Review model results; Health alone does not verify model availability':'Real service unavailable · Read-only';
+    $('.subbar > span').hidden=health?.dependency_mode==='real';
+    $('.subbar > span').textContent=health?.dependency_mode==='real'?'':'Real service unavailable · Read-only';
     $('#nav-count').textContent=memories.filter(m=>m.status==='active').length;
     document.querySelectorAll('[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===page));
     $('#view').setAttribute('aria-busy',String(busy));
-    $('#view').innerHTML=`<div class="page backend-page">${BackendPresentation.workspace({health,uid,sid,pendingCount:journal?.unresolved().length||0,busy})}<div class="backend-session-bar"><label>View or resume session <select id="backend-session" ${busy?'disabled':''}><option value="">Choose a session</option>${sessions.map(s=>`<option value="${s.session_id}" ${s.session_id===sid?'selected':''}>Session ${s.session_id} · ${s.turn_count} turns · ${s.ended_at?'Ended':'Open'}</option>`).join('')}</select></label><button class="button" data-b4="new" ${busy||!writable()?'disabled':''}>${create?'Retry original creation':'New session'}</button><button class="button" data-b4="end" ${busy||!writable()||!sid||(ended()&&!end)?'disabled':''}>${end?'Review and end again':'End session'}</button></div>${create?`<p class="backend-warning">Session creation is unconfirmed. request_id: ${esc(create.request_id)}. Any retry uses the original request.</p>`:''}${p?`<section class="backend-warning ${canArchiveFailure(meta?.error)?'backend-recovery-warning':''}"><strong>${canArchiveFailure(meta?.error)?'This request failed · Review to continue':'This session has an unconfirmed request'}</strong><p><span data-i18n-skip>${esc(p.message)}</span> · Original strategy ${esc(p.strategy)} · ${esc(p.request_id)}</p><p>${canArchiveFailure(meta?.error)?'The backend confirmed this request failed. Review its saved data, archive the failure, and start a new session for this same user.':'Review history first. History has no request_id and cannot confirm the final state. A missing message does not prove it was never processed.'}</p>${meta?.error?`<p>${esc(explain(meta.error))}</p>`:''}${canArchiveFailure(meta?.error)?`<button class="button primary" data-b4="review-failed" ${busy?'disabled':''}>Review failed request</button>`:''}<button class="button" data-b4="request-status" ${busy?'disabled':''}>Query request status</button><button class="button" data-b4="check" ${busy?'disabled':''}>Review history</button>${replayAllowed(meta?.error)&&(!meta?.dependency_mode||meta.dependency_mode===health?.dependency_mode)?`<button class="button" data-b4="retry" ${busy||!writable()?'disabled':''}>Retrieve original response</button>`:canArchiveFailure(meta?.error)?'<p>The failed message will not be retried. Review it to start a new session with this same user.</p>':'<p>The error or changed dependency mode requires stopping retries. Ask a maintainer to review the original ID and body.</p>'}<details><summary>Original request body</summary><pre>${esc(JSON.stringify(p,null,2))}</pre></details></section>`:''}${BackendPresentation.pendingCenter(journal?.unresolved()||[],busy)}${page==='watch'?viewing.render():page==='memory'?memoryView():BackendPresentation.chat({sid,messages,memories,history,busy,disabled:busy||!writable()||!sid||ended()||p||failed,draft,ended:ended(),failedArchived:!!failed,pendingRequest:p,pendingError:meta?.error,mobileTab,real:health?.dependency_mode==='real',writable:writable(),recommendDisabled:busy||!writable()||recommendationBlocked(),recommendBlocked:recommendationBlocked(),strategy:$('#backend-strategy').selectedOptions[0].textContent})}${page==='chat'?receiptView():''}${session?`<details class="backend-status"><summary>Session details · ${esc(session.started_at)}</summary>${fieldsView(session,['session_id','user_id','started_at','last_active_at','ended_at','turn_count'])}</details>`:''}${endView()}</div>`;
-    $('#session-list').innerHTML=sessions.map(s=>`<div class="session-row" data-title="Session ${s.session_id}"><button class="session" data-b4-session="${s.session_id}" ${busy?'disabled':''}><span>Session ${s.session_id}</span><small>${s.turn_count} turns · ${s.ended_at?'Ended':'Open'}</small></button><button class="button backend-hide-session" data-hide-session4="${s.session_id}" aria-label="Hide session ${s.session_id}" title="Hide from history; keep messages and memories" ${busy||!writable()||journal?.get('chat:'+s.session_id)||journal?.get('end:'+s.session_id)?'disabled':''}>Hide</button></div>`).join('')||'<p>No visible sessions.</p>';
+    $('#view').innerHTML=`<div class="page backend-page">${BackendPresentation.workspace({health,uid,sid,sessionTitle:sessionName(session),pendingCount:journal?.unresolved().length||0,busy})}<div class="backend-session-bar"><label>View or resume session <select id="backend-session" ${busy?'disabled':''}><option value="">Choose a session</option>${sessions.map(s=>`<option data-i18n-skip value="${s.session_id}" ${s.session_id===sid?'selected':''}>${esc(sessionLabel(s))}</option>`).join('')}</select></label><button class="button" data-b4="new" ${busy||!writable()?'disabled':''}>${create?'Retry original creation':'New session'}</button><button class="button" data-b4="end" ${busy||!writable()||!sid||(ended()&&!end)?'disabled':''}>${end?'Review and end again':'End session'}</button></div>${create?`<p class="backend-warning">Session creation is unconfirmed. request_id: ${esc(create.request_id)}. Any retry uses the original request.</p>`:''}${p?`<section class="backend-warning ${canArchiveFailure(meta?.error)?'backend-recovery-warning':''}"><strong>${canArchiveFailure(meta?.error)?'This request failed · Review to continue':'This session has an unconfirmed request'}</strong><p><span data-i18n-skip>${esc(p.message)}</span> · Original strategy ${esc(p.strategy)} · ${esc(p.request_id)}</p><p>${canArchiveFailure(meta?.error)?'The backend confirmed this request failed. Review its saved data, archive the failure, and start a new session for this same user.':'Review history first. History has no request_id and cannot confirm the final state. A missing message does not prove it was never processed.'}</p>${meta?.error?`<p>${esc(explain(meta.error))}</p>`:''}${canArchiveFailure(meta?.error)?`<button class="button primary" data-b4="review-failed" ${busy?'disabled':''}>Review failed request</button>`:''}<button class="button" data-b4="request-status" ${busy?'disabled':''}>Query request status</button><button class="button" data-b4="check" ${busy?'disabled':''}>Review history</button>${replayAllowed(meta?.error)&&(!meta?.dependency_mode||meta.dependency_mode===health?.dependency_mode)?`<button class="button" data-b4="retry" ${busy||!writable()?'disabled':''}>Retrieve original response</button>`:canArchiveFailure(meta?.error)?'<p>The failed message will not be retried. Review it to start a new session with this same user.</p>':'<p>The error or changed dependency mode requires stopping retries. Ask a maintainer to review the original ID and body.</p>'}<details><summary>Original request body</summary><pre>${esc(JSON.stringify(p,null,2))}</pre></details></section>`:''}${BackendPresentation.pendingCenter(journal?.unresolved()||[],busy)}${page==='watch'?viewing.render():page==='memory'?memoryView():BackendPresentation.chat({sid,sessionTitle:sessionName(session),messages,memories,history,busy,disabled:busy||!writable()||!sid||ended()||p||failed,draft,ended:ended(),failedArchived:!!failed,pendingRequest:p,pendingError:meta?.error,mobileTab,real:health?.dependency_mode==='real',writable:writable(),recommendDisabled:busy||!writable()||recommendationBlocked(),recommendBlocked:recommendationBlocked(),strategy:$('#backend-strategy').selectedOptions[0].textContent})}${endView()}</div>`;
+    $('#session-list').innerHTML=sessions.map(s=>`<div class="session-row" data-title="${esc(sessionLabel(s))}"><button class="session" data-b4-session="${s.session_id}" ${busy?'disabled':''}><span data-i18n-skip>${esc(SessionLabels.topic(sessionPreview(s),{turns:s.turn_count}))}</span><small data-i18n-skip>${esc(SessionLabels.when(s.started_at))} · ${s.turn_count}${AppI18n.language==='zh'?'轮':' turns'}${s.ended_at?(AppI18n.language==='zh'?' · 已结束':' · Ended'):''}</small></button><button class="button backend-hide-session" data-hide-session4="${s.session_id}" aria-label="${esc(sessionName(s))}" title="Hide from history; keep messages and memories" ${busy||!writable()||journal?.get('chat:'+s.session_id)||journal?.get('end:'+s.session_id)?'disabled':''}>Hide</button></div>`).join('')||'<p>No visible sessions.</p>';
     $('.backend-hidden-entry').disabled=busy||!uid;
     $('#session-search').dispatchEvent(new Event('input',{bubbles:true}));
     decorateOrbitUI({page,user:uid?`backend4:${encodeURIComponent(api.origin)}:${uid}`:'backend4:unconnected',hasRecommendation:messages.some(m=>m.role==='assistant'&&m.recommendations!==null),notify:report});
@@ -163,10 +167,11 @@
       }catch(error){if(token!==epoch||selected!==sid)return;health=null;healthAt=0;throw error;}
     }
     if(uid){
-      if(list&&!historyOnly&&!memoriesOnly)add('sessions',api.sessions(uid));
+      if(list&&!historyOnly&&!memoriesOnly){add('sessions',api.sessions(uid));add('labels',api.sessionLabels(uid).catch(error=>{if(error.status===404)return {labels:[]};throw error;}));}
       if(!historyOnly)add('memories',api.memories(uid,filters()));
       if(!historyOnly&&!memoriesOnly)add('viewing',viewing.load());
       if(selected&&!memoriesOnly)add('messages',api.messages(uid,selected,{last_n:history.limit}));
+      if(selected&&!memoriesOnly&&!list)add('currentSession',api.session(uid,selected));
       if(selected&&!memoriesOnly)add('feedback',feedback.load());
     }
     const results=await Promise.allSettled(jobs);if(token!==epoch||selected!==sid)return;
@@ -180,6 +185,8 @@
       }
       if(name==='health'){health=r.value;healthAt=Date.now();}
       if(name==='sessions'){listLoaded=true;sessions=r.value.sessions;session=sessions.find(s=>s.session_id===selected)||null;}
+      if(name==='labels')sessionPreviews=new Map(r.value.labels.map(row=>[row.session_id,row.preview]));
+      if(name==='currentSession'){session=r.value;sessions=sessions.map(s=>s.session_id===selected?r.value:s);}
       if(name==='memories'){memories=r.value.memories;memoryReadError='';}
       if(name==='messages')messages=history.accept(r.value.messages);
     });
@@ -240,7 +247,7 @@
     }
     journal.complete(key,body,result);journal.clear('chat-meta:'+sid);journal.clear('draft:'+sid);draft='';followBottom=true;
     if(session)session.turn_count=Math.max(session.turn_count,result.turn_id);
-    report(result.status==='partial_success'?'Partial success: reply, picks and execution states retained. The turn will not rerun automatically.':'Response received. See execution states in confirmed local receipts.');
+    report(result.status==='partial_success'?'Partial success: reply, picks and execution states retained. The turn will not rerun automatically.':'Response received.');
     await load({list:false});
   }
   function retryDialog(){const p=pending();if(!p)return;showDialog(`<h2>Review and manually submit the original request</h2><p>History has no final request state. Only a completed request with the same fingerprint returns its stored response. Other states may need backend review. This POSTs the original request; it is not a read-only check.</p><pre>${esc(JSON.stringify(p,null,2))}</pre><button class="button" data-action="close">Cancel</button><button class="button primary" data-b4="confirm-retry">Submit original ID and body once</button>`);}
@@ -261,7 +268,7 @@
     if(e.target.id==='backend-session')task(()=>selectSession(e.target.value));
     if(['backend-memory-status','backend-memory-layer','backend-memory-about'].includes(e.target.id)){if(e.target.id==='backend-memory-status')memoryStatus=e.target.value;if(e.target.id==='backend-memory-layer')memoryLayer=e.target.value;if(e.target.id==='backend-memory-about')memoryAbout=e.target.value;memories=[];saveMemoryView();task(()=>load({list:false,memoriesOnly:true}));}if(e.target.id==='backend-memory-sort'){memorySort=e.target.value;saveMemoryView();render();}
   });
-  document.addEventListener('input',e=>{if(e.target.id==='backend-memory-search'){const start=e.target.selectionStart,end=e.target.selectionEnd;memorySearch=e.target.value;saveMemoryView();render();$('#backend-memory-search').focus();$('#backend-memory-search').setSelectionRange(start,end);return;}if(e.target.id==='backend-message'){draft=e.target.value;try{journal?.set('draft:'+sid,draft);}catch{report('Draft could not be saved. Check browser storage; the request is saved before sending.');}}if(e.target.id==='session-search')document.querySelectorAll('#session-list .session-row').forEach(row=>{row.hidden=!row.dataset.title.includes(e.target.value);});});
+  document.addEventListener('input',e=>{if(e.target.id==='backend-memory-search'){const start=e.target.selectionStart,end=e.target.selectionEnd;memorySearch=e.target.value;saveMemoryView();render();$('#backend-memory-search').focus();$('#backend-memory-search').setSelectionRange(start,end);return;}if(e.target.id==='backend-message'){draft=e.target.value;try{journal?.set('draft:'+sid,draft);}catch{report('Draft could not be saved. Check browser storage; the request is saved before sending.');}}if(e.target.id==='session-search')document.querySelectorAll('#session-list .session-row').forEach(row=>{row.hidden=!row.dataset.title.toLocaleLowerCase().includes(e.target.value.toLocaleLowerCase());});});
   document.addEventListener('keydown',e=>{if(e.target.id==='backend-message'&&e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();draft=e.target.value;if(draft.trim())task(()=>write(()=>send()));}});
   document.addEventListener('click',e=>{
     const b=e.target.closest('button');if(!b||b.disabled)return;
@@ -310,7 +317,7 @@
         if(selected!==sid)throw new ApiError(409,'pending_changed','The selected session changed. Review the failure again.');
         journal.archiveFailedChat(selected,requestId);
         $('#modal').close();await newSession();
-        report('The failed request is archived in Activity & requests. A new session is ready for this same user; the old message was not resent.');
+        report('The failed request is archived. A new session is ready for this same user; the old message was not resent.');
       }));
     }
     if(e.target.id==='backend-recommend'){
@@ -326,6 +333,7 @@
   window.addEventListener('storage',e=>{if(e.key?.startsWith(journal?.prefix)&&!busy){receipts=journal.get('results:'+sid,[]);render();}});
   const viewing=PersonalViewing.create({api,context:()=>({uid,busy,epoch}),refresh:render,dialog:showDialog,task,write,report});
   const feedback=RecommendationFeedback.create({api,context:()=>({uid,sid,busy,epoch,journal,limit:history.limit,writable:writable()}),refresh:render,task,write,report});
-  const memoryInput=MemoryInputUI.create({api,context:()=>({uid,sid,sessions,journal,busy,epoch,ended:ended()}),dialog:showDialog,task,write,report,onSaved:async()=>{page='memory';memoryStatus='active';memoryLayer='all';memoryAbout='all';memorySearch='';saveMemoryView();await load({list:false,memoriesOnly:true});}});
+  const memoryInput=MemoryInputUI.create({api,context:()=>({uid,sid,sessions:sessions.map(s=>({...s,displayName:sessionName(s)})),journal,busy,epoch,ended:ended()}),dialog:showDialog,task,write,report,onSaved:async()=>{page='memory';memoryStatus='active';memoryLayer='all';memoryAbout='all';memorySearch='';saveMemoryView();await load({list:false,memoriesOnly:true});}});
+  window.addEventListener('ui-language-change',()=>render());
   render();task(load);if(!uid)report('Enter a positive integer backend4 user ID. Once connected, you can create a test session.');
 })();

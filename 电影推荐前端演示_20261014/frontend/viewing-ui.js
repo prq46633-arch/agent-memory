@@ -12,7 +12,7 @@
     'Leave a viewing footprint':'留下足迹','Record a date, a rewatch, or your opinion.':'记录观看日期、重看与个人评价。',
     'Start your film collection':'开启你的电影收藏','Every collection begins with a film.':'每一个电影宇宙，都从第一部收藏开始。',
     'Try another title, genre or filter.':'试试其他片名、类型，或重置筛选。','Reset filters':'重置筛选',
-    'History stays separate from memory decay.':'观影历史与推荐如何关联','Your collection, always with you':'让每一次观影都有迹可循','Already have movie memories?':'已经聊过喜欢的电影？',
+    'Your collection, always with you':'让每一次观影都有迹可循','Already have movie memories?':'已经聊过喜欢的电影？',
     'Bring matched films from My Memory into your collection.':'将“我的记忆”中已匹配的电影同步到片单。',
     'Latest dated viewing':'最近已记录日期','No viewing recorded':'尚未记录观看','A film to look forward to':'留给下一次电影时光',
     'matching films':'部匹配影片','films in this collection':'部影片','Viewings':'次观看',
@@ -36,7 +36,6 @@
     'Only resolved movie memories about you are imported once. Manual decisions take priority; original memories stay unchanged.':'仅同步已匹配到片库的本人电影记忆，每条只同步一次；手动记录优先，原记忆保持不变。',
     'Unmatched titles stay in My Memory for review.':'未匹配的片名保留在“我的记忆”中核对。',
     'No viewings yet':'暂无观影记录','No results':'没有匹配影片','Close':'关闭','Cancel':'取消',
-    'History stays separate from memory decay. All/Selective exclude watched or disliked films unless you request a rewatch. No Memory does not read this history.':'观影历史独立于记忆衰减。全部／选择性记忆默认避开已看或不喜欢的电影，明确要求重温时允许；无记忆模式不读取这些历史。',
     'Remove this viewing record?':'撤销这次观影记录？','The film stays in your library if it is wanted, rated or has other viewings.':'如果影片仍在想看、已评价或有其他观看记录，会继续保留在片单中。',
     'Confirm removal':'确认撤销','Clear opinion':'清除评价','Date cannot be in the future.':'观看日期不能晚于今天。',
     'The film changed in another tab. Refresh and review before trying again.':'该影片状态已在另一页面变化，请刷新核对后重试。',
@@ -99,7 +98,7 @@
         <div class="viewing-collection-heading"><h2 id="viewing-collection-title">${t('My film collection')}</h2><span class="viewing-result-count" role="status">${resultLabel}</span></div>
         <div class="viewing-grid" aria-busy="${context().busy}">${rows.map(filmCard).join('')||emptyState()}</div>
         ${total>24?`<div class="viewing-pagination">${button('Previous','previous',null,'',!offset)}<span>${offset+1}–${Math.min(offset+24,total)} / ${total}</span>${button('Next','next',null,'',offset+24>=total)}</div>`:''}</section>
-        <div class="viewing-footer"><div class="viewing-keep">${art('10-data-vault-pod.png')}<div><h3>${t('Your collection, always with you')}</h3><p>${t('Saved records survive refresh and new conversations.')}</p><details><summary>${t('History stays separate from memory decay.').split('.')[0]}</summary><p>${t('History stays separate from memory decay. All/Selective exclude watched or disliked films unless you request a rewatch. No Memory does not read this history.')}</p></details></div></div><div class="viewing-import"><h3>${t('Already have movie memories?')}</h3><p>${t('Bring matched films from My Memory into your collection.')}</p>${button('Import movie memories','import-dialog')}</div></div>`}
+        <div class="viewing-footer"><div class="viewing-keep">${art('10-data-vault-pod.png')}<div><h3>${t('Your collection, always with you')}</h3><p>${t('Saved records survive refresh and new conversations.')}</p></div></div><div class="viewing-import"><h3>${t('Already have movie memories?')}</h3><p>${t('Bring matched films from My Memory into your collection.')}</p>${button('Import movie memories','import-dialog')}</div></div>`}
       </section>`;
     }
     function decorateCards(){

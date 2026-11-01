@@ -6,7 +6,6 @@
     'Recommendation feedback':'推荐反馈','No feedback yet':'尚未反馈','Saved · Accepted':'已保存 · 接受推荐',
     'Saved · Not interested':'已保存 · 不感兴趣','Feedback applies to':'反馈适用于',
     'Me':'本人','Partner':'伴侣','Child':'孩子','Friend':'朋友','Family':'家人','Other':'其他人','Me + partner':'本人和伴侣',
-    'Accepted does not mean watched or liked. Not interested avoids this film for these recipients. Genre weights change only after feedback on at least 3 different films. No Memory ignores feedback.':'接受推荐不会标记已看或喜欢；不感兴趣会为这些选片对象避开本片。同类型至少积累 3 部不同影片反馈后才微调权重；无记忆模式不读取反馈。',
     'Saving feedback…':'正在保存反馈…','Feedback saved. Future picks will use it when memory is enabled.':'反馈已保存，后续启用记忆时会用于推荐排序。',
     'Feedback is awaiting confirmation. Retry the original feedback before making another change.':'反馈尚待确认，请先重试原反馈，再进行其他修改。',
     'Retry original feedback':'重试原反馈','Refresh feedback':'刷新反馈',
@@ -45,9 +44,9 @@
       document.querySelectorAll('.recommend-feedback,.feedback-overview').forEach(e=>e.remove());
       const c=context();if(!c.uid)return;
       const box=document.querySelector('.recommend-list')||(pending()?document.querySelector('.backend-pending-center'):null);
-      if(box&&(supported||pending())){
+      if(box&&(pending()||error)){
         const note=document.createElement('div');note.className='feedback-overview';
-        note.innerHTML=`<p>${esc(t('Accepted does not mean watched or liked. Not interested avoids this film for these recipients. Genre weights change only after feedback on at least 3 different films. No Memory ignores feedback.'))}</p>${pending()?`<p role="status">${esc(t('Feedback is awaiting confirmation. Retry the original feedback before making another change.'))}</p><button class="button" data-feedback-retry ${c.busy?'disabled':''}>${t('Retry original feedback')}</button>`:''}${error?`<p role="alert">${esc(error)}</p><button class="button" data-feedback-refresh ${c.busy?'disabled':''}>${t('Refresh feedback')}</button>`:''}`;
+        note.innerHTML=`${pending()?`<p role="status">${esc(t('Feedback is awaiting confirmation. Retry the original feedback before making another change.'))}</p><button class="button" data-feedback-retry ${c.busy?'disabled':''}>${t('Retry original feedback')}</button>`:''}${error?`<p role="alert">${esc(error)}</p><button class="button" data-feedback-refresh ${c.busy?'disabled':''}>${t('Refresh feedback')}</button>`:''}`;
         box.prepend(note);
       }
       if(!supported||!loaded||loaded.uid!==c.uid||loaded.sid!==c.sid||error)return;

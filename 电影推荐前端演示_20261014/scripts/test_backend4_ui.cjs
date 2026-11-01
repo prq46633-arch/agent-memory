@@ -177,7 +177,7 @@ if(require.main===module)(async()=>{
     });
   }
   await scenario('health real permits explicit writes; unknown disables writes',async()=>{
-    const x=await harness(browser,{existing:true});x.s.mode='real';await x.page.click('#backend-refresh');await x.page.waitForFunction(()=>document.querySelector('.subbar').textContent.includes('Real dependencies'));assert.equal(await x.page.locator('#backend-message').isDisabled(),false);
+    const x=await harness(browser,{existing:true});x.s.mode='real';await x.page.click('#backend-refresh');await x.page.waitForFunction(()=>document.querySelector('.subbar > span').hidden);assert.equal(await x.page.locator('#backend-message').isDisabled(),false);
     x.s.healthFail=true;await x.page.click('#backend-refresh');await x.page.waitForFunction(()=>document.querySelector('.subbar').textContent.includes('unavailable'));assert.equal(await x.page.locator('[data-b4="new"]').isDisabled(),true);
     x.s.healthFail=false;x.s.mode='mock';await x.page.click('#backend-refresh');await x.page.locator('#view[aria-busy="false"]').waitFor();assert.equal(await x.page.locator('#backend-message').isDisabled(),true);assert.match(await x.page.locator('#backend-notice').innerText(),/real_backend_required/);x.s.mode='real';await x.page.click('#backend-refresh');await x.page.locator('#backend-message:enabled').waitFor();assert.equal(chatCalls(x).length,0);await x.close();
   });

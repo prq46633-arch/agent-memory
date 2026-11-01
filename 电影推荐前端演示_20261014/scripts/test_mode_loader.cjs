@@ -17,7 +17,7 @@ function boot({mode='backend4',storageBlocked=false,missing,build='test-build'}=
   class Backend4{visibility(){}saveMemories(){}saveFeedback(){}}
   const presentation=Object.fromEntries(['chat','workspace','memoryPanel','pendingCenter','activity','sessionDetails','memoryDetails','strategyHelp','failedRequestReview'].map(key=>[key,noop]));
   const scope={document:{documentElement:{dataset:{appBuild:build}},body,querySelector:selector=>selector==='#view'?view:select,createElement:element},
-    RecommendationFeedback:{create:noop},MemoryInputUI:{create:noop},PersonalViewing:{create:noop},MovieAPI:{request:noop,Backend4,Journal,canArchiveFailure:noop},MovieHistory:{HistoryWindow:noop},MovieUI:{chatLayout:noop},BackendPresentation:presentation,DemoCopy:{text:noop},
+    RecommendationFeedback:{create:noop},MemoryInputUI:{create:noop},PersonalViewing:{create:noop},SessionLabels:{label:noop},MovieAPI:{request:noop,Backend4,Journal,canArchiveFailure:noop},MovieHistory:{HistoryWindow:noop},MovieUI:{chatLayout:noop},BackendPresentation:presentation,DemoCopy:{text:noop},
     localStorage:{getItem(key){if(storageBlocked)throw Error('storage denied');return saved.get(key)??null;},setItem:(k,v)=>saved.set(k,v)},
     location:{reload(){reloads++;}},
     window:{addEventListener:(name,fn)=>listeners.set(name,fn),removeEventListener:name=>listeners.delete(name)},
@@ -73,7 +73,7 @@ test('a late script error cannot replace an initialized page',()=>{
   const b=boot();b.render();b.failScript();assert.equal(b.view.children.length,0);assert.equal(b.reloads,0);
 });
 test('a stale or missing shared component stops before loading the mode script and retains pending data',()=>{
-  for(const missing of ['RecommendationFeedback','MovieAPI','MovieUI','MovieHistory','BackendPresentation','Journal.prune','Journal.archiveFailedChat','Backend4.visibility','MovieAPI.canArchiveFailure','BackendPresentation.failedRequestReview']){
+  for(const missing of ['SessionLabels','RecommendationFeedback','MovieAPI','MovieUI','MovieHistory','BackendPresentation','Journal.prune','Journal.archiveFailedChat','Backend4.visibility','MovieAPI.canArchiveFailure','BackendPresentation.failedRequestReview']){
     const b=boot({missing});assert.match(b.text(),/missing or out of date/);assert.match(b.text(),/Unavailable components:/);
     assert.equal(b.scripts.length,0);assert.equal(b.saved.get('pending-request'),'keep-original-body');assert.equal(b.listeners.size,0);
   }

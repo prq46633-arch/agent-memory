@@ -20,7 +20,7 @@ const account=`yingji:backend4:${encodeURIComponent(origin)}:user`,prefix=`yingj
  try{
   const c=await context(),page=await c.newPage(),errors=[],requests=[];
   page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>requests.push({url:r.url(),method:r.method()}));
-  await page.goto(front);await page.locator('#view[aria-busy="false"]').waitFor();await page.waitForFunction(()=>document.querySelector('.subbar').textContent.includes('Real dependencies'));
+  await page.goto(front);await page.locator('#view[aria-busy="false"]').waitFor();await page.waitForFunction(()=>document.querySelector('.subbar > span').hidden);
   assert.equal(await page.locator('#mode-select,#user-select,#backend-origin-form').count(),0);
   assert.equal(await page.inputValue('#backend-user'),String(uid));assert.equal(await page.inputValue('#backend-message'),'Keep the real draft');
   assert.ok(requests.some(r=>r.url.startsWith(origin+'/api/v1/')));assert.ok(!requests.some(r=>r.url.includes(':8000/')||r.url.includes('/static/app.js')||r.url.includes('/static/demo-copy.js')||r.url.includes('/static/storage-migration.js')));

@@ -52,6 +52,7 @@
     ['history-window.js',()=>typeof globalThis.MovieHistory?.HistoryWindow==='function'],
     ['viewing-ui.js',()=>typeof globalThis.PersonalViewing?.create==='function'],
     ['api-client.js (backend4)',()=>typeof globalThis.MovieAPI?.Backend4?.prototype?.visibility==='function'&&typeof globalThis.MovieAPI?.Journal?.prototype?.prune==='function'&&typeof globalThis.MovieAPI?.Journal?.prototype?.archiveFailedChat==='function'&&typeof globalThis.MovieAPI?.canArchiveFailure==='function'],
+    ['session-labels.js',()=>typeof globalThis.SessionLabels?.label==='function'],
     ['backend4-presentation.js',()=>['chat','workspace','memoryPanel','pendingCenter','activity','sessionDetails','memoryDetails','strategyHelp','failedRequestReview'].every(key=>typeof globalThis.BackendPresentation?.[key]==='function')]
   ];
   const missing=shared.filter(([,ready])=>!ready()).map(([name])=>name);

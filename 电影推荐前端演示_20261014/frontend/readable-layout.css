@@ -1,0 +1,121 @@
+/* Shared full-width shell; typography stays in each component's rem scale. */
+:root {
+  --page-gutter:clamp(16px,2vw,40px);
+}
+
+.topbar,
+.page {
+  width:100%;
+  max-width:none;
+  margin-inline:0;
+  padding-inline:var(--page-gutter);
+}
+
+.subbar {
+  width:auto;
+  max-width:none;
+  margin-inline:var(--page-gutter);
+  gap:12px;
+}
+
+.backend-controls,
+body[data-mode="backend4"] .backend-controls {
+  width:calc(100% - var(--page-gutter) * 2);
+  max-width:none;
+  margin-inline:var(--page-gutter);
+}
+
+.topbar,
+.backend-workspace,
+.backend-session-bar,
+.movie-heading,
+.preference-summary {
+  min-width:0;
+}
+
+.topbar nav { flex-wrap:wrap; }
+
+/* Orbit wordmark: a larger ship with a geometric, gently slanted name. */
+.topbar .brand { gap:18px; padding-block:2px; }
+.topbar .brand-logo {
+  width:96px;
+  height:96px;
+  filter:drop-shadow(0 5px 12px #b78bda26);
+}
+.brand strong { display:flex; flex-direction:column; gap:9px; letter-spacing:0; }
+.brand-name {
+  display:block;
+  font-family:"Bahnschrift","DengXian","Microsoft YaHei",sans-serif;
+  font-size:2.375rem;
+  font-weight:700;
+  line-height:1.1;
+  letter-spacing:.13em;
+  text-transform:uppercase;
+  transform:skewX(-6deg);
+  transform-origin:left bottom;
+  color:#f4e9ff;
+  background:linear-gradient(125deg,#fff8ff 20%,#dbb9ff 72%,#aedfd5);
+  background-clip:text;
+  -webkit-background-clip:text;
+  -webkit-text-fill-color:transparent;
+}
+.brand small {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  font-size:.8125rem;
+  font-weight:500;
+  letter-spacing:.15em;
+  line-height:1.5;
+  color:#d8c7e6;
+}
+.brand small::before { content:""; width:14px; height:2px; border-radius:2px; background:var(--lime); }
+
+.subbar>span { min-width:0; overflow-wrap:anywhere; }
+.subbar:has(>span[hidden]) { justify-content:flex-end; }
+/* Also suppress the old session footer if a previously cached script renders it. */
+.backend-page > details.backend-status:not([id]) { display:none; }
+.backend-controls input,
+.backend-controls select { font-size:1rem; }
+.backend-session-bar label { min-width:0; max-width:100%; }
+.backend-session-bar select { width: min(620px,calc(100vw - 140px)); text-overflow:ellipsis; }
+.session-row .session { min-width:0; }
+.session-row .session span { overflow-wrap:anywhere; }
+.backend-web-source { display:inline-block; padding-block:4px; text-decoration:underline; text-underline-offset:3px; }
+
+/* Let the larger welcome copy fit before a conversation has any messages. */
+.conversation:has(.welcome) { height:auto; max-height:none; }
+.conversation:has(.welcome) .messages { flex:none; overflow:visible; }
+
+/* Match the desktop conversation to the recommendation column as cards grow. */
+@media(min-width:901px) {
+  .chat-layout { align-items:stretch; }
+  .chat-layout .conversation { height:auto; max-height:none; }
+  .chat-layout .conversation:not(:has(.welcome)) .messages {
+    flex:1 1 0;
+    height:0;
+    min-height:0;
+    overflow:auto;
+  }
+  .chat-layout .conversation > .conversation-top,
+  .chat-layout .conversation > .composer { flex-shrink:0; }
+  .chat-layout .recommend-panel { padding-block:0; }
+  .recommend-list > .feature-card:last-child { margin-bottom:0; }
+}
+
+@media(min-width:1600px) {
+  .chat-layout { grid-template-columns:minmax(0,1.45fr) minmax(420px,1fr); }
+}
+
+@media(max-width:700px) {
+  .topbar .brand { gap:12px; }
+  .topbar .brand-logo { width:76px; height:76px; }
+  .brand-name { font-size:1.875rem; letter-spacing:.1em; }
+  .brand strong { gap:7px; }
+  .brand small { font-size:.8125rem; letter-spacing:.06em; gap:6px; }
+  .brand small::before { width:10px; }
+  .page.backend-page { padding-inline:var(--page-gutter); }
+  .subbar { flex-wrap:wrap; }
+  .backend-controls form { min-width:0; }
+  .backend-controls label { max-width:100%; }
+}

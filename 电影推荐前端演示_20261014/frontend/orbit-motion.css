@@ -1,6 +1,6 @@
 /* Restrained transform/opacity motion. No layout animation or pointer tracking. */
 :root{--motion-fast:160ms;--motion-enter:420ms;--motion-ease:cubic-bezier(.22,1,.36,1)}
-.orbit-subbar-tools{display:flex;align-items:center;gap:22px}.subbar .orbit-motion-toggle{font-size:11px;min-height:44px;color:var(--muted);border:1px solid #a582bb55;border-radius:20px;padding:4px 12px;white-space:nowrap}.subbar .orbit-motion-toggle[aria-pressed=true]{color:var(--teal)}.subbar .orbit-motion-toggle:disabled{cursor:default;opacity:.65}
+.orbit-subbar-tools{display:flex;align-items:center;gap:22px}.subbar .orbit-motion-toggle{font-size:0.875rem;min-height:44px;color:var(--muted);border:1px solid #a582bb55;border-radius:20px;padding:4px 12px;white-space:nowrap}.subbar .orbit-motion-toggle[aria-pressed=true]{color:var(--teal)}.subbar .orbit-motion-toggle:disabled{cursor:default;opacity:.65}
 @keyframes orbit-float{0%,100%{transform:translate3d(0,0,0) rotate(-1deg)}50%{transform:translate3d(0,-8px,0) rotate(1deg)}}
 @keyframes orbit-ring-drift{0%,100%{transform:rotate(-15deg) scaleX(1);opacity:.65}50%{transform:rotate(-8deg) scaleX(.96);opacity:1}}
 @keyframes orbit-enter{from{opacity:0;transform:translate3d(0,12px,0)}to{opacity:1;transform:translate3d(0,0,0)}}
@@ -35,4 +35,4 @@
 body.orbit-tab-hidden *,body.orbit-tab-hidden *::before,body.orbit-tab-hidden *::after{animation-play-state:paused!important}
 body[data-motion=off] *,body[data-motion=off] *::before,body[data-motion=off] *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
-@media(max-width:640px){.orbit-subbar-tools{gap:12px}.subbar .orbit-motion-toggle{padding:3px 8px;font-size:10px}.orbit-subbar-tools>[data-action=history]{font-size:10px}}
+@media(max-width:640px){.orbit-subbar-tools{gap:12px}.subbar .orbit-motion-toggle{padding:3px 8px;font-size:0.8125rem}.orbit-subbar-tools>[data-action=history]{font-size:0.8125rem}}
