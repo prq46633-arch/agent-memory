@@ -68,9 +68,13 @@ def verified_reasons(cards, *, memories, candidates, policy):
         requested = set(canonical_genres(policy.request.get('genres',[]))) & genres
         if policy.chinese:
             base = f'《{title}》'+(f'（{year}）' if year is not None else '')+(f'的已知类型是{names}。' if names else '来自本轮有效候选。')
+            if movie.get('web_sources'):
+                base = '网页资料显示，' + base
             match = '符合本轮'+ '、'.join(_GENRES.get(g,g) for g in sorted(requested))+'类型要求。' if requested else ''
             card['reason'] = ('记忆依据：'+'；'.join(support)+'。' if support and card['used_memory_ids'] else '本轮输入依据：'+'；'.join(support)+'。' if support else '')+base+match
         else:
             base = title+(f' ({year})' if year is not None else '')+(f' has verified genres: {names}.' if names else ' is in the eligible catalog pool.')
+            if movie.get('web_sources'):
+                base = 'According to the web source, ' + base.replace('verified genres', 'listed genres')
             card['reason'] = ('Saved evidence: '+'; '.join(support)+'. ' if support and card['used_memory_ids'] else 'Current-message evidence: '+'; '.join(support)+'. ' if support else '')+base+(' It matches the requested genres.' if requested else '')
     return result

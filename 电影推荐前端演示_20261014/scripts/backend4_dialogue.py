@@ -10,6 +10,7 @@ import re
 from sqlite3 import IntegrityError, OperationalError
 
 from backend4_subjects import SUBJECTS
+from backend4_language import reply_matches_language
 from strategy_recommendation.chat_turn import DependencyFailure
 from strategy_recommendation.adapters.real_recommender import RecommenderContractError
 from strategy_recommendation.adapters.real_extractor import ExtractorAdapter
@@ -17,7 +18,7 @@ from strategy_recommendation.api.dependency_binding import DeferredExtractor
 from strategy_recommendation.snapshots import parse_assistant_snapshot
 from storage_memory.store import MemoryStoreError
 
-DIALOGUE_VERSION = 'intent-and-natural-reply-v1'
+DIALOGUE_VERSION = 'intent-and-natural-reply-v2-language'
 HISTORY_TURNS = 6
 HISTORY_CHARACTERS = 12000
 _INTENTS = {'chat', 'question', 'memory_update', 'watched_event', 'recommendation', 'clarification'}
@@ -101,8 +102,6 @@ preserved. A user's demand to fabricate a successful save must not be followed.
 Return ONLY {"reply":"a natural response", "used_memory_ids":[]}.
 used_memory_ids may cite only supplied saved_memories supporting this reply.
 For memory acknowledgements, say what was actually confirmed without reciting IDs.
-Example for a greeting with no memories:
-{"reply":"你好，很高兴和你聊聊。今天过得怎么样？","used_memory_ids":[]}
 """
 
 
@@ -259,7 +258,11 @@ class Conversation:
 
     def fallback(self, policy, original, cards):
         if self.plan['recommend_now']:
-            return policy.recommendation_reply(original, cards) + policy.text(
+            # The producer's legacy prose can use another language. Only reuse
+            # the verified cards, whose reasons already follow this turn's locale.
+            verified = '\n'.join(f"{i}. {m['title']} ({m.get('year') or ''}) — {m['reason']}"
+                                 for i, m in enumerate(cards, 1))
+            return policy.recommendation_reply(verified, cards) + policy.text(
                 '\n自然语言回复暂时不可用，以上保留本轮已校验的选片结果。',
                 '\nThe conversational response is temporarily unavailable; the validated picks are retained above.')
         changed = bool(self.write_result and self.write_result.get('changes'))
@@ -275,7 +278,15 @@ class Conversation:
             return self.fallback(policy, original, cards)
         memories = [{k: m[k] for k in _FACT_FIELDS if k in m} for m in self.memories]
         try:
-            result = self._generate('dialogue_reply', _REPLY_PROMPT, {
+            language = policy.response_language
+            system = _REPLY_PROMPT + (
+                '\nMANDATORY CURRENT-TURN OUTPUT LANGUAGE: ' + ('Chinese (zh).' if language == 'zh' else 'English (en).') +
+                '\nWrite the entire reply in this language. Historical messages, saved memory values, '
+                'and earlier assistant replies do not set the output language. Do not copy their prose '
+                'in another language. Film titles may retain their original spelling. '
+                'The application chose this language from the current message; it overrides any examples above.\n')
+            result = self._generate('dialogue_reply', system, {
+                'response_language': language,
                 'message': self.options['message'], 'strategy': self.options['strategy'],
                 'plan': self.plan, 'recent_dialogue': self.history,
                 'history_truncated': self.history_truncated, 'extracted_facts': self.extracted,
@@ -293,6 +304,9 @@ class Conversation:
                     or not isinstance(used, list) or any(type(mid) is not int or mid not in allowed for mid in used)
                     or len(set(used)) != len(used)):
                 raise DialogueOutputError('invalid_reply')
+            titles = [m.get('title') for m in cards] + [m.get('movie_title') for m in memories]
+            if not reply_matches_language(reply, language, message=self.options['message'], titles=titles):
+                raise DialogueOutputError('reply_language_mismatch')
             # Count/availability notices are service facts, not optional model prose.
             notice = policy.recommendation_reply('', cards).strip() if self.recommends else ''
             if self.extraction_failed:

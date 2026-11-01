@@ -241,11 +241,17 @@ def main(argv=None):
     from backend4_evidence import VERSION as EVIDENCE_VERSION
     from backend4_observability import VERSION as TRACE_VERSION
     from backend4_feedback import VERSION as FEEDBACK_VERSION
+    from backend4_language import VERSION as LANGUAGE_VERSION
+    from backend4_web_search import provider_from_config, VERSION as WEB_SEARCH_VERSION
     from strategy_recommendation.api.config import AppConfig
+    search_provider = provider_from_config(args.env_file)
     app = create_app(AppConfig(work/'memories.db', movie, execution,
-                               cors_origins=(args.frontend_origin,)), dependencies=dependencies)
+                               cors_origins=(args.frontend_origin,)), dependencies=dependencies,
+                     search_provider=search_provider)
     print(json.dumps({'event':'starting', 'dependency_mode':'real', 'model_connection':'passed', 'port':args.port,
                       'model':'deepseek-chat', 'recommendation_policy':POLICY_VERSION,
+                      'web_search_version':WEB_SEARCH_VERSION,
+                      'web_search_provider':search_provider.name if search_provider else 'off',
                       'policy_sha256':hashlib.sha256((PROJECT/'scripts/backend4_policy.py').read_bytes()).hexdigest(),
                       'constraints_version':CONSTRAINTS_VERSION,
                       'optimization_version':'five-part-optimization-v1',
@@ -258,6 +264,8 @@ def main(argv=None):
                       'constraints_sha256':hashlib.sha256((PROJECT/'scripts/backend4_constraints.py').read_bytes()).hexdigest(),
                       'subject_policy_sha256':hashlib.sha256((PROJECT/'scripts/backend4_subjects.py').read_bytes()).hexdigest(),
                       'dialogue_version':DIALOGUE_VERSION,
+                      'reply_language_version':LANGUAGE_VERSION,
+                      'reply_language_sha256':hashlib.sha256((PROJECT/'scripts/backend4_language.py').read_bytes()).hexdigest(),
                       'dialogue_sha256':hashlib.sha256((PROJECT/'scripts/backend4_dialogue.py').read_bytes()).hexdigest(),
                       'session_visibility':'persistent-hide-restore-v1',
                       'viewing_version':VIEWING_VERSION,

@@ -3,14 +3,15 @@
 (function(root){
   const {esc,icon,head,welcome,chatLayout}=MovieUI;
   const pickGenres={'':'Any genre','Sci-Fi':'Science fiction',Comedy:'Comedy',Animation:'Animation',Mystery:'Mystery',Thriller:'Thriller',Drama:'Drama',Action:'Action',Romance:'Romance',Horror:'Horror'};
-  function recommendationPrompt({genre='',avoid='',notes=''}={}){
+  function recommendationPrompt({genre='',avoid='',notes='',language=root.AppI18n?.language||'en'}={}){
     if(!Object.hasOwn(pickGenres,genre)||!Object.hasOwn(pickGenres,avoid)||typeof notes!=='string')throw Error('Choose a listed genre and enter text for additional preferences.');
     if(genre&&genre===avoid)throw Error('Choose different genres for preferred and excluded films.');
-    const parts=['Recommend up to three movies for this session and explain why each fits.'];
-    if(genre)parts.push(`For this session, I want ${pickGenres[genre].toLowerCase()} films.`);
-    if(avoid)parts.push(`For this session, please avoid ${pickGenres[avoid].toLowerCase()} films.`);
-    if(notes.trim())parts.push('Additional preferences for this request:\n'+notes);
-    if(!genre&&!avoid&&!notes.trim())parts.push('Use my saved preferences when the selected memory strategy allows it.');
+    const zh=language==='zh',genreNames={'Sci-Fi':'科幻',Comedy:'喜剧',Animation:'动画',Mystery:'悬疑',Thriller:'惊悚',Drama:'剧情',Action:'动作',Romance:'爱情',Horror:'恐怖'};
+    const parts=[zh?'请为本次会话推荐最多三部电影，并用中文说明每部电影的匹配理由。':'Recommend up to three movies for this session and explain why each fits. Please reply in English.'];
+    if(genre)parts.push(zh?`本次会话我想看${genreNames[genre]}电影。`:`For this session, I want ${pickGenres[genre].toLowerCase()} films.`);
+    if(avoid)parts.push(zh?`本次会话请避开${genreNames[avoid]}电影。`:`For this session, please avoid ${pickGenres[avoid].toLowerCase()} films.`);
+    if(notes.trim())parts.push((zh?'本轮补充要求：\n':'Additional preferences for this request:\n')+notes);
+    if(!genre&&!avoid&&!notes.trim())parts.push(zh?'所选记忆策略允许时，请参考我已保存的偏好。':'Use my saved preferences when the selected memory strategy allows it.');
     const prompt=parts.join('\n');
     if(Array.from(prompt).length>10000)throw Error('Shorten the additional preferences so the full request fits within 10,000 characters.');
     return prompt;
@@ -23,7 +24,18 @@
     return `<section class="recommendation-entry" aria-label="Movie recommendations"><div><strong>Personalized movie picks</strong><p>Choose a genre or share what you feel like watching.</p></div><div class="recommendation-entry-actions"><button class="button primary" data-b4="recommend" ${c.recommendDisabled?'disabled':''}>${c.busy?'Updating…':'Recommend films'}${icon('arrow')}</button></div>${c.recommendBlocked?'<p class="recommendation-hint">Review pending requests in Activity & requests before asking for new picks.</p>':!c.writable?'<p class="recommendation-hint">Connect a user above and confirm the service status to begin.</p>':''}</section>`;
   }
   function fields(v,names){return `<dl>${names.map(k=>`<dt>${esc(k)}</dt><dd>${esc(v[k]===null?'Unknown':typeof v[k]==='object'?JSON.stringify(v[k]):v[k]??'Not provided')}</dd>`).join('')}</dl>`;}
-  function cards(items,turn){return items.map(m=>`<article class="feature-card memory-card backend-movie-card" data-movie-card="${esc(m.movie_id)}" ${Number.isSafeInteger(turn)?`data-feedback-turn="${turn}"`:""}><div class="poster backend-poster" aria-hidden="true">${icon('spark')}<small>No poster</small></div><div class="movie-body"><div class="movie-heading"><h3>${esc(m.title??(m.movie_id!=null?'Film ID '+m.movie_id:'Film details unavailable'))}</h3></div><div class="movie-meta">${m.year!=null?`<span>${esc(m.year)}</span>`:''}${Array.isArray(m.genres)?`<span class="movie-genre">${esc(m.genres.join(' · '))}</span>`:''}</div>${m.reason!=null?`<div class="recommend-rationale">${icon('spark')}<p><span>Why this pick</span>${esc(m.reason)}</p></div>`:''}${Array.isArray(m.used_memory_ids)?`<small>Memory references: ${m.used_memory_ids.map(id=>`<button class="backend-memory-reference" data-memory-detail4="${id}">#${id}</button>`).join(' ')||'None'}</small>`:''}</div></article>`).join('');}
+  function sourceReason(reason){
+    const marker='\nWeb source: ',value=String(reason),at=value.lastIndexOf(marker);
+    if(at<0)return esc(value);
+    const raw=value.slice(at+marker.length);
+    try{
+      const url=new URL(raw);
+      if(!['https:','http:'].includes(url.protocol)||url.username||url.password||!url.hostname.includes('.')||/[\s<>"\\]/.test(raw))return esc(value);
+      const label=root.AppI18n?.language==='zh'?'查看网页来源':'View web source';
+      return esc(value.slice(0,at))+`<br><a class="backend-web-source" href="${esc(url.href)}" target="_blank" rel="noopener noreferrer" data-i18n-skip>${label} · ${esc(url.hostname)} ↗</a>`;
+    }catch{return esc(value);}
+  }
+  function cards(items,turn){return items.map(m=>`<article class="feature-card memory-card backend-movie-card" data-movie-card="${esc(m.movie_id)}" ${Number.isSafeInteger(turn)?`data-feedback-turn="${turn}"`:""}><div class="poster backend-poster" aria-hidden="true">${icon('spark')}<small>No poster</small></div><div class="movie-body"><div class="movie-heading"><h3>${esc(m.title??(m.movie_id!=null?'Film ID '+m.movie_id:'Film details unavailable'))}</h3></div><div class="movie-meta">${m.year!=null?`<span>${esc(m.year)}</span>`:''}${Array.isArray(m.genres)?`<span class="movie-genre">${esc(m.genres.join(' · '))}</span>`:''}</div>${m.reason!=null?`<div class="recommend-rationale">${icon('spark')}<p><span>Why this pick</span>${sourceReason(m.reason)}</p></div>`:''}${Array.isArray(m.used_memory_ids)?`<small>Memory references: ${m.used_memory_ids.map(id=>`<button class="backend-memory-reference" data-memory-detail4="${id}">#${id}</button>`).join(' ')||'None'}</small>`:''}</div></article>`).join('');}
   function message(m){
     if(m.role==='user')return `<article class="msg user backend-message" data-history-turn="${m.turn_id}"><div class="bubble">${esc(m.text)}</div><span class="avatar">You</span></article>`;
     return `<article class="msg assistant backend-message" data-history-turn="${m.turn_id}"><div class="assistant-label"><span>✳</span> Yingji <small>Turn ${m.turn_id}</small></div><div class="assistant-text">${esc(m.text)}</div><details class="backend-round"><summary>Picks from this turn · ${esc(m.snapshot_status)}</summary>${m.recommendations===null?'<p>The recommendation snapshot is missing or unavailable. It cannot be treated as an empty result.</p>':m.recommendations.length?cards(m.recommendations,m.turn_id):'<p>This turn has no recommendations.</p>'}</details></article>`;
