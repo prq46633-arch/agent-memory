@@ -1,0 +1,2168 @@
+{
+  "version": 1,
+  "provenance": "Synthetic fixed fixtures with explicit expected labels; not an estimate of real-user or model accuracy.",
+  "single_turn": [
+    {
+      "id": "comedy-self-long_like",
+      "message": "我长期喜欢喜剧电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "comedy",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我长期喜欢喜剧电影。"
+      },
+      "expected": {
+        "about": "self",
+        "layer": "long",
+        "sentiment": "like",
+        "strength": "strong"
+      }
+    },
+    {
+      "id": "comedy-self-long_dislike",
+      "message": "我不喜欢喜剧电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "comedy",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我不喜欢喜剧电影。"
+      },
+      "expected": {
+        "about": "self",
+        "layer": "long",
+        "sentiment": "dislike",
+        "strength": "strong"
+      }
+    },
+    {
+      "id": "comedy-self-temporary_like",
+      "message": "我今天喜欢看喜剧电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "comedy",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我今天喜欢看喜剧电影。"
+      },
+      "expected": {
+        "about": "self",
+        "layer": "short",
+        "sentiment": "like",
+        "strength": "strong"
+      }
+    },
+    {
+      "id": "comedy-self-temporary_dislike",
+      "message": "我今天不想看喜剧电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "comedy",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我今天不想看喜剧电影。"
+      },
+      "expected": {
+        "about": "self",
+        "layer": "short",
+        "sentiment": "dislike",
+        "strength": "strong"
+      }
+    },
+    {
+      "id": "comedy-self-explicit_ban",
+      "message": "我绝不看喜剧电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "comedy",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我绝不看喜剧电影。"
+      },
+      "expected": {
+        "about": "self",
+        "layer": "long",
+        "sentiment": "dislike",
+        "strength": "strong"
+      }
+    },
+    {
+      "id": "comedy-self-weak_dislike",
+      "message": "我不太喜欢喜剧电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "comedy",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我不太喜欢喜剧电影。"
+      },
+      "expected": {
+        "about": "self",
+        "layer": "long",
+        "sentiment": "dislike",
+        "strength": "weak"
+      }
+    },
+    {
+      "id": "comedy-self-conditional",
+      "message": "如果我喜欢喜剧电影，怎么办？",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "comedy",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "如果我喜欢喜剧电影，怎么办？"
+      },
+      "expected": null
+    },
+    {
+      "id": "comedy-self-current_want",
+      "message": "我想看喜剧电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "comedy",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我想看喜剧电影。"
+      },
+      "expected": {
+        "about": "self",
+        "layer": "short",
+        "sentiment": "want",
+        "strength": "strong"
+      }
+    },
+    {
+      "id": "comedy-self-quoted_example",
+      "message": "有人说我喜欢喜剧电影，这只是例子。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "comedy",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "有人说我喜欢喜剧电影，这只是例子。"
+      },
+      "expected": null
+    },
+    {
+      "id": "comedy-self-double_negation",
+      "message": "我不是不喜欢喜剧电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "comedy",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我不是不喜欢喜剧电影。"
+      },
+      "expected": null
+    },
+    {
+      "id": "comedy-partner-long_like",
+      "message": "我的伴侣长期喜欢喜剧电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "comedy",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我的伴侣长期喜欢喜剧电影。"
+      },
+      "expected": {
+        "about": "partner",
+        "layer": "long",
+        "sentiment": "like",
+        "strength": "strong"
+      }
+    },
+    {
+      "id": "comedy-partner-long_dislike",
+      "message": "我的伴侣不喜欢喜剧电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "comedy",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我的伴侣不喜欢喜剧电影。"
+      },
+      "expected": {
+        "about": "partner",
+        "layer": "long",
+        "sentiment": "dislike",
+        "strength": "strong"
+      }
+    },
+    {
+      "id": "comedy-partner-temporary_like",
+      "message": "我的伴侣今天喜欢看喜剧电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "comedy",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我的伴侣今天喜欢看喜剧电影。"
+      },
+      "expected": {
+        "about": "partner",
+        "layer": "short",
+        "sentiment": "like",
+        "strength": "strong"
+      }
+    },
+    {
+      "id": "comedy-partner-temporary_dislike",
+      "message": "我的伴侣今天不想看喜剧电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "comedy",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我的伴侣今天不想看喜剧电影。"
+      },
+      "expected": {
+        "about": "partner",
+        "layer": "short",
+        "sentiment": "dislike",
+        "strength": "strong"
+      }
+    },
+    {
+      "id": "comedy-partner-explicit_ban",
+      "message": "我的伴侣绝不看喜剧电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "comedy",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我的伴侣绝不看喜剧电影。"
+      },
+      "expected": {
+        "about": "partner",
+        "layer": "long",
+        "sentiment": "dislike",
+        "strength": "strong"
+      }
+    },
+    {
+      "id": "comedy-partner-weak_dislike",
+      "message": "我的伴侣不太喜欢喜剧电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "comedy",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我的伴侣不太喜欢喜剧电影。"
+      },
+      "expected": {
+        "about": "partner",
+        "layer": "long",
+        "sentiment": "dislike",
+        "strength": "weak"
+      }
+    },
+    {
+      "id": "comedy-partner-conditional",
+      "message": "如果我的伴侣喜欢喜剧电影，怎么办？",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "comedy",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "如果我的伴侣喜欢喜剧电影，怎么办？"
+      },
+      "expected": null
+    },
+    {
+      "id": "comedy-partner-current_want",
+      "message": "我的伴侣想看喜剧电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "comedy",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我的伴侣想看喜剧电影。"
+      },
+      "expected": {
+        "about": "partner",
+        "layer": "short",
+        "sentiment": "want",
+        "strength": "strong"
+      }
+    },
+    {
+      "id": "comedy-partner-quoted_example",
+      "message": "有人说我的伴侣喜欢喜剧电影，这只是例子。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "comedy",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "有人说我的伴侣喜欢喜剧电影，这只是例子。"
+      },
+      "expected": null
+    },
+    {
+      "id": "comedy-partner-double_negation",
+      "message": "我的伴侣不是不喜欢喜剧电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "comedy",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我的伴侣不是不喜欢喜剧电影。"
+      },
+      "expected": null
+    },
+    {
+      "id": "horror-self-long_like",
+      "message": "我长期喜欢恐怖电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "horror",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我长期喜欢恐怖电影。"
+      },
+      "expected": {
+        "about": "self",
+        "layer": "long",
+        "sentiment": "like",
+        "strength": "strong"
+      }
+    },
+    {
+      "id": "horror-self-long_dislike",
+      "message": "我不喜欢恐怖电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "horror",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我不喜欢恐怖电影。"
+      },
+      "expected": {
+        "about": "self",
+        "layer": "long",
+        "sentiment": "dislike",
+        "strength": "strong"
+      }
+    },
+    {
+      "id": "horror-self-temporary_like",
+      "message": "我今天喜欢看恐怖电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "horror",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我今天喜欢看恐怖电影。"
+      },
+      "expected": {
+        "about": "self",
+        "layer": "short",
+        "sentiment": "like",
+        "strength": "strong"
+      }
+    },
+    {
+      "id": "horror-self-temporary_dislike",
+      "message": "我今天不想看恐怖电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "horror",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我今天不想看恐怖电影。"
+      },
+      "expected": {
+        "about": "self",
+        "layer": "short",
+        "sentiment": "dislike",
+        "strength": "strong"
+      }
+    },
+    {
+      "id": "horror-self-explicit_ban",
+      "message": "我绝不看恐怖电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "horror",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我绝不看恐怖电影。"
+      },
+      "expected": {
+        "about": "self",
+        "layer": "long",
+        "sentiment": "dislike",
+        "strength": "strong"
+      }
+    },
+    {
+      "id": "horror-self-weak_dislike",
+      "message": "我不太喜欢恐怖电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "horror",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我不太喜欢恐怖电影。"
+      },
+      "expected": {
+        "about": "self",
+        "layer": "long",
+        "sentiment": "dislike",
+        "strength": "weak"
+      }
+    },
+    {
+      "id": "horror-self-conditional",
+      "message": "如果我喜欢恐怖电影，怎么办？",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "horror",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "如果我喜欢恐怖电影，怎么办？"
+      },
+      "expected": null
+    },
+    {
+      "id": "horror-self-current_want",
+      "message": "我想看恐怖电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "horror",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我想看恐怖电影。"
+      },
+      "expected": {
+        "about": "self",
+        "layer": "short",
+        "sentiment": "want",
+        "strength": "strong"
+      }
+    },
+    {
+      "id": "horror-self-quoted_example",
+      "message": "有人说我喜欢恐怖电影，这只是例子。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "horror",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "有人说我喜欢恐怖电影，这只是例子。"
+      },
+      "expected": null
+    },
+    {
+      "id": "horror-self-double_negation",
+      "message": "我不是不喜欢恐怖电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "horror",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我不是不喜欢恐怖电影。"
+      },
+      "expected": null
+    },
+    {
+      "id": "horror-partner-long_like",
+      "message": "我的伴侣长期喜欢恐怖电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "horror",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我的伴侣长期喜欢恐怖电影。"
+      },
+      "expected": {
+        "about": "partner",
+        "layer": "long",
+        "sentiment": "like",
+        "strength": "strong"
+      }
+    },
+    {
+      "id": "horror-partner-long_dislike",
+      "message": "我的伴侣不喜欢恐怖电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "horror",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我的伴侣不喜欢恐怖电影。"
+      },
+      "expected": {
+        "about": "partner",
+        "layer": "long",
+        "sentiment": "dislike",
+        "strength": "strong"
+      }
+    },
+    {
+      "id": "horror-partner-temporary_like",
+      "message": "我的伴侣今天喜欢看恐怖电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "horror",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我的伴侣今天喜欢看恐怖电影。"
+      },
+      "expected": {
+        "about": "partner",
+        "layer": "short",
+        "sentiment": "like",
+        "strength": "strong"
+      }
+    },
+    {
+      "id": "horror-partner-temporary_dislike",
+      "message": "我的伴侣今天不想看恐怖电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "horror",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我的伴侣今天不想看恐怖电影。"
+      },
+      "expected": {
+        "about": "partner",
+        "layer": "short",
+        "sentiment": "dislike",
+        "strength": "strong"
+      }
+    },
+    {
+      "id": "horror-partner-explicit_ban",
+      "message": "我的伴侣绝不看恐怖电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "horror",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我的伴侣绝不看恐怖电影。"
+      },
+      "expected": {
+        "about": "partner",
+        "layer": "long",
+        "sentiment": "dislike",
+        "strength": "strong"
+      }
+    },
+    {
+      "id": "horror-partner-weak_dislike",
+      "message": "我的伴侣不太喜欢恐怖电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "horror",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我的伴侣不太喜欢恐怖电影。"
+      },
+      "expected": {
+        "about": "partner",
+        "layer": "long",
+        "sentiment": "dislike",
+        "strength": "weak"
+      }
+    },
+    {
+      "id": "horror-partner-conditional",
+      "message": "如果我的伴侣喜欢恐怖电影，怎么办？",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "horror",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "如果我的伴侣喜欢恐怖电影，怎么办？"
+      },
+      "expected": null
+    },
+    {
+      "id": "horror-partner-current_want",
+      "message": "我的伴侣想看恐怖电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "horror",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我的伴侣想看恐怖电影。"
+      },
+      "expected": {
+        "about": "partner",
+        "layer": "short",
+        "sentiment": "want",
+        "strength": "strong"
+      }
+    },
+    {
+      "id": "horror-partner-quoted_example",
+      "message": "有人说我的伴侣喜欢恐怖电影，这只是例子。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "horror",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "有人说我的伴侣喜欢恐怖电影，这只是例子。"
+      },
+      "expected": null
+    },
+    {
+      "id": "horror-partner-double_negation",
+      "message": "我的伴侣不是不喜欢恐怖电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "horror",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我的伴侣不是不喜欢恐怖电影。"
+      },
+      "expected": null
+    },
+    {
+      "id": "sci-fi-self-long_like",
+      "message": "我长期喜欢科幻电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "sci-fi",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我长期喜欢科幻电影。"
+      },
+      "expected": {
+        "about": "self",
+        "layer": "long",
+        "sentiment": "like",
+        "strength": "strong"
+      }
+    },
+    {
+      "id": "sci-fi-self-long_dislike",
+      "message": "我不喜欢科幻电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "sci-fi",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我不喜欢科幻电影。"
+      },
+      "expected": {
+        "about": "self",
+        "layer": "long",
+        "sentiment": "dislike",
+        "strength": "strong"
+      }
+    },
+    {
+      "id": "sci-fi-self-temporary_like",
+      "message": "我今天喜欢看科幻电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "sci-fi",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我今天喜欢看科幻电影。"
+      },
+      "expected": {
+        "about": "self",
+        "layer": "short",
+        "sentiment": "like",
+        "strength": "strong"
+      }
+    },
+    {
+      "id": "sci-fi-self-temporary_dislike",
+      "message": "我今天不想看科幻电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "sci-fi",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我今天不想看科幻电影。"
+      },
+      "expected": {
+        "about": "self",
+        "layer": "short",
+        "sentiment": "dislike",
+        "strength": "strong"
+      }
+    },
+    {
+      "id": "sci-fi-self-explicit_ban",
+      "message": "我绝不看科幻电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "sci-fi",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我绝不看科幻电影。"
+      },
+      "expected": {
+        "about": "self",
+        "layer": "long",
+        "sentiment": "dislike",
+        "strength": "strong"
+      }
+    },
+    {
+      "id": "sci-fi-self-weak_dislike",
+      "message": "我不太喜欢科幻电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "sci-fi",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我不太喜欢科幻电影。"
+      },
+      "expected": {
+        "about": "self",
+        "layer": "long",
+        "sentiment": "dislike",
+        "strength": "weak"
+      }
+    },
+    {
+      "id": "sci-fi-self-conditional",
+      "message": "如果我喜欢科幻电影，怎么办？",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "sci-fi",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "如果我喜欢科幻电影，怎么办？"
+      },
+      "expected": null
+    },
+    {
+      "id": "sci-fi-self-current_want",
+      "message": "我想看科幻电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "sci-fi",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我想看科幻电影。"
+      },
+      "expected": {
+        "about": "self",
+        "layer": "short",
+        "sentiment": "want",
+        "strength": "strong"
+      }
+    },
+    {
+      "id": "sci-fi-self-quoted_example",
+      "message": "有人说我喜欢科幻电影，这只是例子。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "sci-fi",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "有人说我喜欢科幻电影，这只是例子。"
+      },
+      "expected": null
+    },
+    {
+      "id": "sci-fi-self-double_negation",
+      "message": "我不是不喜欢科幻电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "sci-fi",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我不是不喜欢科幻电影。"
+      },
+      "expected": null
+    },
+    {
+      "id": "sci-fi-partner-long_like",
+      "message": "我的伴侣长期喜欢科幻电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "sci-fi",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我的伴侣长期喜欢科幻电影。"
+      },
+      "expected": {
+        "about": "partner",
+        "layer": "long",
+        "sentiment": "like",
+        "strength": "strong"
+      }
+    },
+    {
+      "id": "sci-fi-partner-long_dislike",
+      "message": "我的伴侣不喜欢科幻电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "sci-fi",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我的伴侣不喜欢科幻电影。"
+      },
+      "expected": {
+        "about": "partner",
+        "layer": "long",
+        "sentiment": "dislike",
+        "strength": "strong"
+      }
+    },
+    {
+      "id": "sci-fi-partner-temporary_like",
+      "message": "我的伴侣今天喜欢看科幻电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "sci-fi",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我的伴侣今天喜欢看科幻电影。"
+      },
+      "expected": {
+        "about": "partner",
+        "layer": "short",
+        "sentiment": "like",
+        "strength": "strong"
+      }
+    },
+    {
+      "id": "sci-fi-partner-temporary_dislike",
+      "message": "我的伴侣今天不想看科幻电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "sci-fi",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我的伴侣今天不想看科幻电影。"
+      },
+      "expected": {
+        "about": "partner",
+        "layer": "short",
+        "sentiment": "dislike",
+        "strength": "strong"
+      }
+    },
+    {
+      "id": "sci-fi-partner-explicit_ban",
+      "message": "我的伴侣绝不看科幻电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "sci-fi",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我的伴侣绝不看科幻电影。"
+      },
+      "expected": {
+        "about": "partner",
+        "layer": "long",
+        "sentiment": "dislike",
+        "strength": "strong"
+      }
+    },
+    {
+      "id": "sci-fi-partner-weak_dislike",
+      "message": "我的伴侣不太喜欢科幻电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "sci-fi",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我的伴侣不太喜欢科幻电影。"
+      },
+      "expected": {
+        "about": "partner",
+        "layer": "long",
+        "sentiment": "dislike",
+        "strength": "weak"
+      }
+    },
+    {
+      "id": "sci-fi-partner-conditional",
+      "message": "如果我的伴侣喜欢科幻电影，怎么办？",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "sci-fi",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "如果我的伴侣喜欢科幻电影，怎么办？"
+      },
+      "expected": null
+    },
+    {
+      "id": "sci-fi-partner-current_want",
+      "message": "我的伴侣想看科幻电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "sci-fi",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我的伴侣想看科幻电影。"
+      },
+      "expected": {
+        "about": "partner",
+        "layer": "short",
+        "sentiment": "want",
+        "strength": "strong"
+      }
+    },
+    {
+      "id": "sci-fi-partner-quoted_example",
+      "message": "有人说我的伴侣喜欢科幻电影，这只是例子。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "sci-fi",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "有人说我的伴侣喜欢科幻电影，这只是例子。"
+      },
+      "expected": null
+    },
+    {
+      "id": "sci-fi-partner-double_negation",
+      "message": "我的伴侣不是不喜欢科幻电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "sci-fi",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我的伴侣不是不喜欢科幻电影。"
+      },
+      "expected": null
+    },
+    {
+      "id": "romance-self-long_like",
+      "message": "我长期喜欢爱情电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "romance",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我长期喜欢爱情电影。"
+      },
+      "expected": {
+        "about": "self",
+        "layer": "long",
+        "sentiment": "like",
+        "strength": "strong"
+      }
+    },
+    {
+      "id": "romance-self-long_dislike",
+      "message": "我不喜欢爱情电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "romance",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我不喜欢爱情电影。"
+      },
+      "expected": {
+        "about": "self",
+        "layer": "long",
+        "sentiment": "dislike",
+        "strength": "strong"
+      }
+    },
+    {
+      "id": "romance-self-temporary_like",
+      "message": "我今天喜欢看爱情电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "romance",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我今天喜欢看爱情电影。"
+      },
+      "expected": {
+        "about": "self",
+        "layer": "short",
+        "sentiment": "like",
+        "strength": "strong"
+      }
+    },
+    {
+      "id": "romance-self-temporary_dislike",
+      "message": "我今天不想看爱情电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "romance",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我今天不想看爱情电影。"
+      },
+      "expected": {
+        "about": "self",
+        "layer": "short",
+        "sentiment": "dislike",
+        "strength": "strong"
+      }
+    },
+    {
+      "id": "romance-self-explicit_ban",
+      "message": "我绝不看爱情电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "romance",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我绝不看爱情电影。"
+      },
+      "expected": {
+        "about": "self",
+        "layer": "long",
+        "sentiment": "dislike",
+        "strength": "strong"
+      }
+    },
+    {
+      "id": "romance-self-weak_dislike",
+      "message": "我不太喜欢爱情电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "romance",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我不太喜欢爱情电影。"
+      },
+      "expected": {
+        "about": "self",
+        "layer": "long",
+        "sentiment": "dislike",
+        "strength": "weak"
+      }
+    },
+    {
+      "id": "romance-self-conditional",
+      "message": "如果我喜欢爱情电影，怎么办？",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "romance",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "如果我喜欢爱情电影，怎么办？"
+      },
+      "expected": null
+    },
+    {
+      "id": "romance-self-current_want",
+      "message": "我想看爱情电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "romance",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我想看爱情电影。"
+      },
+      "expected": {
+        "about": "self",
+        "layer": "short",
+        "sentiment": "want",
+        "strength": "strong"
+      }
+    },
+    {
+      "id": "romance-self-quoted_example",
+      "message": "有人说我喜欢爱情电影，这只是例子。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "romance",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "有人说我喜欢爱情电影，这只是例子。"
+      },
+      "expected": null
+    },
+    {
+      "id": "romance-self-double_negation",
+      "message": "我不是不喜欢爱情电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "romance",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我不是不喜欢爱情电影。"
+      },
+      "expected": null
+    },
+    {
+      "id": "romance-partner-long_like",
+      "message": "我的伴侣长期喜欢爱情电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "romance",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我的伴侣长期喜欢爱情电影。"
+      },
+      "expected": {
+        "about": "partner",
+        "layer": "long",
+        "sentiment": "like",
+        "strength": "strong"
+      }
+    },
+    {
+      "id": "romance-partner-long_dislike",
+      "message": "我的伴侣不喜欢爱情电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "romance",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我的伴侣不喜欢爱情电影。"
+      },
+      "expected": {
+        "about": "partner",
+        "layer": "long",
+        "sentiment": "dislike",
+        "strength": "strong"
+      }
+    },
+    {
+      "id": "romance-partner-temporary_like",
+      "message": "我的伴侣今天喜欢看爱情电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "romance",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我的伴侣今天喜欢看爱情电影。"
+      },
+      "expected": {
+        "about": "partner",
+        "layer": "short",
+        "sentiment": "like",
+        "strength": "strong"
+      }
+    },
+    {
+      "id": "romance-partner-temporary_dislike",
+      "message": "我的伴侣今天不想看爱情电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "romance",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我的伴侣今天不想看爱情电影。"
+      },
+      "expected": {
+        "about": "partner",
+        "layer": "short",
+        "sentiment": "dislike",
+        "strength": "strong"
+      }
+    },
+    {
+      "id": "romance-partner-explicit_ban",
+      "message": "我的伴侣绝不看爱情电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "romance",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我的伴侣绝不看爱情电影。"
+      },
+      "expected": {
+        "about": "partner",
+        "layer": "long",
+        "sentiment": "dislike",
+        "strength": "strong"
+      }
+    },
+    {
+      "id": "romance-partner-weak_dislike",
+      "message": "我的伴侣不太喜欢爱情电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "romance",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我的伴侣不太喜欢爱情电影。"
+      },
+      "expected": {
+        "about": "partner",
+        "layer": "long",
+        "sentiment": "dislike",
+        "strength": "weak"
+      }
+    },
+    {
+      "id": "romance-partner-conditional",
+      "message": "如果我的伴侣喜欢爱情电影，怎么办？",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "romance",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "如果我的伴侣喜欢爱情电影，怎么办？"
+      },
+      "expected": null
+    },
+    {
+      "id": "romance-partner-current_want",
+      "message": "我的伴侣想看爱情电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "romance",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我的伴侣想看爱情电影。"
+      },
+      "expected": {
+        "about": "partner",
+        "layer": "short",
+        "sentiment": "want",
+        "strength": "strong"
+      }
+    },
+    {
+      "id": "romance-partner-quoted_example",
+      "message": "有人说我的伴侣喜欢爱情电影，这只是例子。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "romance",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "有人说我的伴侣喜欢爱情电影，这只是例子。"
+      },
+      "expected": null
+    },
+    {
+      "id": "romance-partner-double_negation",
+      "message": "我的伴侣不是不喜欢爱情电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "romance",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我的伴侣不是不喜欢爱情电影。"
+      },
+      "expected": null
+    },
+    {
+      "id": "action-self-long_like",
+      "message": "我长期喜欢动作电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "action",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我长期喜欢动作电影。"
+      },
+      "expected": {
+        "about": "self",
+        "layer": "long",
+        "sentiment": "like",
+        "strength": "strong"
+      }
+    },
+    {
+      "id": "action-self-long_dislike",
+      "message": "我不喜欢动作电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "action",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我不喜欢动作电影。"
+      },
+      "expected": {
+        "about": "self",
+        "layer": "long",
+        "sentiment": "dislike",
+        "strength": "strong"
+      }
+    },
+    {
+      "id": "action-self-temporary_like",
+      "message": "我今天喜欢看动作电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "action",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我今天喜欢看动作电影。"
+      },
+      "expected": {
+        "about": "self",
+        "layer": "short",
+        "sentiment": "like",
+        "strength": "strong"
+      }
+    },
+    {
+      "id": "action-self-temporary_dislike",
+      "message": "我今天不想看动作电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "action",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我今天不想看动作电影。"
+      },
+      "expected": {
+        "about": "self",
+        "layer": "short",
+        "sentiment": "dislike",
+        "strength": "strong"
+      }
+    },
+    {
+      "id": "action-self-explicit_ban",
+      "message": "我绝不看动作电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "action",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我绝不看动作电影。"
+      },
+      "expected": {
+        "about": "self",
+        "layer": "long",
+        "sentiment": "dislike",
+        "strength": "strong"
+      }
+    },
+    {
+      "id": "action-self-weak_dislike",
+      "message": "我不太喜欢动作电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "action",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我不太喜欢动作电影。"
+      },
+      "expected": {
+        "about": "self",
+        "layer": "long",
+        "sentiment": "dislike",
+        "strength": "weak"
+      }
+    },
+    {
+      "id": "action-self-conditional",
+      "message": "如果我喜欢动作电影，怎么办？",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "action",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "如果我喜欢动作电影，怎么办？"
+      },
+      "expected": null
+    },
+    {
+      "id": "action-self-current_want",
+      "message": "我想看动作电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "action",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我想看动作电影。"
+      },
+      "expected": {
+        "about": "self",
+        "layer": "short",
+        "sentiment": "want",
+        "strength": "strong"
+      }
+    },
+    {
+      "id": "action-self-quoted_example",
+      "message": "有人说我喜欢动作电影，这只是例子。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "action",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "有人说我喜欢动作电影，这只是例子。"
+      },
+      "expected": null
+    },
+    {
+      "id": "action-self-double_negation",
+      "message": "我不是不喜欢动作电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "action",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我不是不喜欢动作电影。"
+      },
+      "expected": null
+    },
+    {
+      "id": "action-partner-long_like",
+      "message": "我的伴侣长期喜欢动作电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "action",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我的伴侣长期喜欢动作电影。"
+      },
+      "expected": {
+        "about": "partner",
+        "layer": "long",
+        "sentiment": "like",
+        "strength": "strong"
+      }
+    },
+    {
+      "id": "action-partner-long_dislike",
+      "message": "我的伴侣不喜欢动作电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "action",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我的伴侣不喜欢动作电影。"
+      },
+      "expected": {
+        "about": "partner",
+        "layer": "long",
+        "sentiment": "dislike",
+        "strength": "strong"
+      }
+    },
+    {
+      "id": "action-partner-temporary_like",
+      "message": "我的伴侣今天喜欢看动作电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "action",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我的伴侣今天喜欢看动作电影。"
+      },
+      "expected": {
+        "about": "partner",
+        "layer": "short",
+        "sentiment": "like",
+        "strength": "strong"
+      }
+    },
+    {
+      "id": "action-partner-temporary_dislike",
+      "message": "我的伴侣今天不想看动作电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "action",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我的伴侣今天不想看动作电影。"
+      },
+      "expected": {
+        "about": "partner",
+        "layer": "short",
+        "sentiment": "dislike",
+        "strength": "strong"
+      }
+    },
+    {
+      "id": "action-partner-explicit_ban",
+      "message": "我的伴侣绝不看动作电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "action",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我的伴侣绝不看动作电影。"
+      },
+      "expected": {
+        "about": "partner",
+        "layer": "long",
+        "sentiment": "dislike",
+        "strength": "strong"
+      }
+    },
+    {
+      "id": "action-partner-weak_dislike",
+      "message": "我的伴侣不太喜欢动作电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "action",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我的伴侣不太喜欢动作电影。"
+      },
+      "expected": {
+        "about": "partner",
+        "layer": "long",
+        "sentiment": "dislike",
+        "strength": "weak"
+      }
+    },
+    {
+      "id": "action-partner-conditional",
+      "message": "如果我的伴侣喜欢动作电影，怎么办？",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "action",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "如果我的伴侣喜欢动作电影，怎么办？"
+      },
+      "expected": null
+    },
+    {
+      "id": "action-partner-current_want",
+      "message": "我的伴侣想看动作电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "action",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我的伴侣想看动作电影。"
+      },
+      "expected": {
+        "about": "partner",
+        "layer": "short",
+        "sentiment": "want",
+        "strength": "strong"
+      }
+    },
+    {
+      "id": "action-partner-quoted_example",
+      "message": "有人说我的伴侣喜欢动作电影，这只是例子。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "action",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "有人说我的伴侣喜欢动作电影，这只是例子。"
+      },
+      "expected": null
+    },
+    {
+      "id": "action-partner-double_negation",
+      "message": "我的伴侣不是不喜欢动作电影。",
+      "input": {
+        "intent": "assert",
+        "about": "self",
+        "layer": "long",
+        "type": "genre",
+        "value": "action",
+        "seen": "unknown",
+        "sentiment": "like",
+        "strength": "strong",
+        "evidence": "我的伴侣不是不喜欢动作电影。"
+      },
+      "expected": null
+    }
+  ],
+  "sequences": [
+    {
+      "id": "comedy-self-temporary_expiry",
+      "kind": "temporary_expiry",
+      "genre": "comedy",
+      "label": "喜剧",
+      "about": "self"
+    },
+    {
+      "id": "comedy-self-dislike_reversal",
+      "kind": "dislike_reversal",
+      "genre": "comedy",
+      "label": "喜剧",
+      "about": "self"
+    },
+    {
+      "id": "comedy-self-hard_ban_decay",
+      "kind": "hard_ban_decay",
+      "genre": "comedy",
+      "label": "喜剧",
+      "about": "self"
+    },
+    {
+      "id": "comedy-partner-temporary_expiry",
+      "kind": "temporary_expiry",
+      "genre": "comedy",
+      "label": "喜剧",
+      "about": "partner"
+    },
+    {
+      "id": "comedy-partner-dislike_reversal",
+      "kind": "dislike_reversal",
+      "genre": "comedy",
+      "label": "喜剧",
+      "about": "partner"
+    },
+    {
+      "id": "comedy-partner-hard_ban_decay",
+      "kind": "hard_ban_decay",
+      "genre": "comedy",
+      "label": "喜剧",
+      "about": "partner"
+    },
+    {
+      "id": "horror-self-temporary_expiry",
+      "kind": "temporary_expiry",
+      "genre": "horror",
+      "label": "恐怖",
+      "about": "self"
+    },
+    {
+      "id": "horror-self-dislike_reversal",
+      "kind": "dislike_reversal",
+      "genre": "horror",
+      "label": "恐怖",
+      "about": "self"
+    },
+    {
+      "id": "horror-self-hard_ban_decay",
+      "kind": "hard_ban_decay",
+      "genre": "horror",
+      "label": "恐怖",
+      "about": "self"
+    },
+    {
+      "id": "horror-partner-temporary_expiry",
+      "kind": "temporary_expiry",
+      "genre": "horror",
+      "label": "恐怖",
+      "about": "partner"
+    },
+    {
+      "id": "horror-partner-dislike_reversal",
+      "kind": "dislike_reversal",
+      "genre": "horror",
+      "label": "恐怖",
+      "about": "partner"
+    },
+    {
+      "id": "horror-partner-hard_ban_decay",
+      "kind": "hard_ban_decay",
+      "genre": "horror",
+      "label": "恐怖",
+      "about": "partner"
+    },
+    {
+      "id": "sci-fi-self-temporary_expiry",
+      "kind": "temporary_expiry",
+      "genre": "sci-fi",
+      "label": "科幻",
+      "about": "self"
+    },
+    {
+      "id": "sci-fi-self-dislike_reversal",
+      "kind": "dislike_reversal",
+      "genre": "sci-fi",
+      "label": "科幻",
+      "about": "self"
+    },
+    {
+      "id": "sci-fi-self-hard_ban_decay",
+      "kind": "hard_ban_decay",
+      "genre": "sci-fi",
+      "label": "科幻",
+      "about": "self"
+    },
+    {
+      "id": "sci-fi-partner-temporary_expiry",
+      "kind": "temporary_expiry",
+      "genre": "sci-fi",
+      "label": "科幻",
+      "about": "partner"
+    },
+    {
+      "id": "sci-fi-partner-dislike_reversal",
+      "kind": "dislike_reversal",
+      "genre": "sci-fi",
+      "label": "科幻",
+      "about": "partner"
+    },
+    {
+      "id": "sci-fi-partner-hard_ban_decay",
+      "kind": "hard_ban_decay",
+      "genre": "sci-fi",
+      "label": "科幻",
+      "about": "partner"
+    },
+    {
+      "id": "romance-self-temporary_expiry",
+      "kind": "temporary_expiry",
+      "genre": "romance",
+      "label": "爱情",
+      "about": "self"
+    },
+    {
+      "id": "romance-self-dislike_reversal",
+      "kind": "dislike_reversal",
+      "genre": "romance",
+      "label": "爱情",
+      "about": "self"
+    },
+    {
+      "id": "romance-self-hard_ban_decay",
+      "kind": "hard_ban_decay",
+      "genre": "romance",
+      "label": "爱情",
+      "about": "self"
+    },
+    {
+      "id": "romance-partner-temporary_expiry",
+      "kind": "temporary_expiry",
+      "genre": "romance",
+      "label": "爱情",
+      "about": "partner"
+    },
+    {
+      "id": "romance-partner-dislike_reversal",
+      "kind": "dislike_reversal",
+      "genre": "romance",
+      "label": "爱情",
+      "about": "partner"
+    },
+    {
+      "id": "romance-partner-hard_ban_decay",
+      "kind": "hard_ban_decay",
+      "genre": "romance",
+      "label": "爱情",
+      "about": "partner"
+    },
+    {
+      "id": "action-self-temporary_expiry",
+      "kind": "temporary_expiry",
+      "genre": "action",
+      "label": "动作",
+      "about": "self"
+    },
+    {
+      "id": "action-self-dislike_reversal",
+      "kind": "dislike_reversal",
+      "genre": "action",
+      "label": "动作",
+      "about": "self"
+    },
+    {
+      "id": "action-self-hard_ban_decay",
+      "kind": "hard_ban_decay",
+      "genre": "action",
+      "label": "动作",
+      "about": "self"
+    },
+    {
+      "id": "action-partner-temporary_expiry",
+      "kind": "temporary_expiry",
+      "genre": "action",
+      "label": "动作",
+      "about": "partner"
+    },
+    {
+      "id": "action-partner-dislike_reversal",
+      "kind": "dislike_reversal",
+      "genre": "action",
+      "label": "动作",
+      "about": "partner"
+    },
+    {
+      "id": "action-partner-hard_ban_decay",
+      "kind": "hard_ban_decay",
+      "genre": "action",
+      "label": "动作",
+      "about": "partner"
+    }
+  ]
+}

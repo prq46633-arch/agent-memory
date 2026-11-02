@@ -1,0 +1,23 @@
+{
+  "scope": "Local frontend integration target; not the original CP313 win32 certification",
+  "python": [
+    3,
+    12,
+    14
+  ],
+  "bits": 64,
+  "dependencies": {
+    "requests": "2.34.2",
+    "python-dotenv": "1.2.4",
+    "charset-normalizer": "3.5.2",
+    "urllib3": "2.8.0",
+    "idna": "3.20",
+    "certifi": "2026.10.19"
+  },
+  "api_dependencies": {
+    "fastapi": "0.141.1",
+    "starlette": "1.10.0",
+    "uvicorn": "0.54.0",
+    "httpx": "0.28.1"
+  }
+}

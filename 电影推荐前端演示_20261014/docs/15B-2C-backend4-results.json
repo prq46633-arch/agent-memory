@@ -1,0 +1,150 @@
+{
+  "created_at": "2026-10-28T13:45:35.753Z",
+  "backend": "http://127.0.0.1:8000",
+  "frontend": "http://127.0.0.1:8765",
+  "synthetic_http_responses": false,
+  "checks": [
+    {
+      "name": "real Health and exact allowed-Origin CORS preflight",
+      "status": "passed"
+    },
+    {
+      "name": "real session creation 201 then replay 200, actual integer session ID",
+      "status": "passed"
+    },
+    {
+      "name": "real no/all/selective chat in one session, ordered six-key cards",
+      "status": "passed"
+    },
+    {
+      "name": "real completed chat replay is identical; changed payload produces 409 request_conflict",
+      "status": "passed"
+    },
+    {
+      "name": "real HistoryMessage has no request ID, five null states, text and top-level recommendations",
+      "status": "passed"
+    },
+    {
+      "name": "real 400 identity/whitelist validation and 404 ownership errors",
+      "status": "passed"
+    },
+    {
+      "name": "real end returns five-key differences; repeated end retains history and rejects new chat",
+      "status": "passed"
+    },
+    {
+      "name": "real seeded Memory/Log, four-field edit and same-value null change",
+      "status": "passed"
+    },
+    {
+      "name": "real browser 8765 → 8000 CORS, session restore/end/new sequence",
+      "status": "passed"
+    },
+    {
+      "name": "real browser all three strategies, cards/reasons and unknown historical execution states",
+      "status": "passed"
+    },
+    {
+      "name": "fault injection: actual completed POST reply dropped, refresh keeps pending, original-ID replay returns original result",
+      "status": "passed"
+    },
+    {
+      "name": "real browser memory edit, soft delete, eight-key Log and preserved historical cards",
+      "status": "passed"
+    },
+    {
+      "name": "real browser backend avatar saves and ended session remains read-only after restore",
+      "status": "passed"
+    },
+    {
+      "name": "real browser numeric-user isolation and demo restoration",
+      "status": "passed"
+    },
+    {
+      "name": "no JavaScript errors with the real backend",
+      "status": "passed"
+    }
+  ],
+  "requests": [
+    {
+      "method": "GET",
+      "path": "/api/v1/health",
+      "status": 200
+    },
+    {
+      "method": "OPTIONS",
+      "path": "/api/v1/chat",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/health",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/sessions",
+      "status": 201
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/sessions",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/chat",
+      "status": 409,
+      "code": "request_conflict"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/sessions",
+      "status": 400,
+      "code": "invalid_user_id"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/sessions",
+      "status": 400,
+      "code": "invalid_user_id"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/sessions",
+      "status": 400,
+      "code": "invalid_request"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/sessions?user_id=15002028&user_id=15002028",
+      "status": 400,
+      "code": "invalid_request"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/sessions/2?user_id=15002",
+      "status": 404,
+      "code": "session_not_found"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/chat",
+      "status": 409,
+      "code": "session_ended"
+    }
+  ],
+  "not_naturally_triggered": [
+    "partial_success",
+    "413 response_too_large",
+    "500 internal-error families",
+    "503 registration_unknown/service_unavailable"
+  ],
+  "fault_injection": "one real completed POST response is dropped; not a natural network outage",
+  "browser_session_id": 4,
+  "dropped_response_request_id": "01666e84-213f-4a19-9190-59b063ef8c3a",
+  "browser_errors": [],
+  "passed": 15,
+  "failed": 0,
+  "result": "passed_scoped_real_mock_integration"
+}

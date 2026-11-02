@@ -1,1 +1,43 @@
+# Local credentials; secret review is still required.
 .env
+.env.*
+!.env.example
+!.env.sample
+.netrc
+_netrc
+*.key
+*.p12
+*.pfx
+id_rsa
+id_ed25519
+credentials.local.json
+
+# Python and test-generated files.
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.log
+
+# Local runtime/test databases only, not all repository .db files.
+/runtime/
+/.tmp/
+/tmp/
+*.local.sqlite3
+*.tmp.db
+*.sqlite-journal
+*.sqlite3-journal
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Private archive: retain locally; submit public sanitized manifest separately.
+/docs/strategy_recommendation/dependency_artifacts/*.whl
+/docs/strategy_recommendation/dependency_artifacts/review-manifest.json
+/docs/strategy_recommendation/dependency_artifacts/ARCHIVE_MANIFEST.md

@@ -1,0 +1,4 @@
+-r requirements-api.txt
+# TestClient transport and the existing member-2 pytest suite.
+httpx>=0.27,<0.29
+pytest>=8.3,<9.0

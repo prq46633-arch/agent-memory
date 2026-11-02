@@ -1,0 +1,38 @@
+/* Restrained transform/opacity motion. No layout animation or pointer tracking. */
+:root{--motion-fast:160ms;--motion-enter:420ms;--motion-ease:cubic-bezier(.22,1,.36,1)}
+.orbit-subbar-tools{display:flex;align-items:center;gap:22px}.subbar .orbit-motion-toggle{font-size:0.875rem;min-height:44px;color:var(--muted);border:1px solid #a582bb55;border-radius:20px;padding:4px 12px;white-space:nowrap}.subbar .orbit-motion-toggle[aria-pressed=true]{color:var(--teal)}.subbar .orbit-motion-toggle:disabled{cursor:default;opacity:.65}
+@keyframes orbit-float{0%,100%{transform:translate3d(0,0,0) rotate(-1deg)}50%{transform:translate3d(0,-8px,0) rotate(1deg)}}
+@keyframes orbit-ring-drift{0%,100%{transform:rotate(-15deg) scaleX(1);opacity:.65}50%{transform:rotate(-8deg) scaleX(.96);opacity:1}}
+@keyframes orbit-enter{from{opacity:0;transform:translate3d(0,12px,0)}to{opacity:1;transform:translate3d(0,0,0)}}
+@keyframes orbit-dialog-in{from{opacity:0;transform:translate3d(0,12px,0) scale(.985)}to{opacity:1;transform:translate3d(0,0,0) scale(1)}}
+@keyframes orbit-drawer-in{from{opacity:0;transform:translate3d(24px,0,0)}to{opacity:1;transform:translate3d(0,0,0)}}
+@keyframes orbit-fade{from{opacity:0}to{opacity:1}}
+@keyframes orbit-thinking{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+@media(prefers-reduced-motion:no-preference){
+ body[data-motion=on] .orbit-porthole>.orbit-art{animation:orbit-float 7200ms ease-in-out infinite;animation-delay:var(--orbit-phase,0ms)}
+ body[data-motion=on] .orbit-orbit{animation:orbit-ring-drift 7200ms ease-in-out infinite;animation-delay:var(--orbit-phase,0ms)}
+ body[data-motion=on] .orbit-page-enter>.page-head{animation:orbit-enter var(--motion-enter) var(--motion-ease) both}
+ body[data-motion=on] .orbit-page-enter>:is(.chat-layout,.memory-grid,.watch-grid,.library-grid,.statistics,.orbit-world-strip){animation:orbit-enter 480ms var(--motion-ease) 60ms both}
+ body[data-motion=on] dialog[open]{animation:orbit-dialog-in 240ms var(--motion-ease) both}
+ body[data-motion=on] dialog[open]::backdrop{animation:orbit-fade 200ms ease-out both}
+ body[data-motion=on] #history[open]{animation:orbit-drawer-in 280ms var(--motion-ease) both}
+ body[data-motion=on] .movie-rating[open] .rating-options{animation:orbit-enter 160ms var(--motion-ease) both}
+ body[data-motion=on] .busy-label .orbit-busy-art{animation:orbit-thinking 1800ms ease-in-out infinite}
+ body[data-motion=on] :is(.button,.movie-action,.send,.suggestion,nav button,.filter,.library-entry){transition:transform var(--motion-fast) var(--motion-ease),background var(--motion-fast),border-color var(--motion-fast),color var(--motion-fast)}
+ body[data-motion=on] :is(.feature-card,.memory-card){transition:transform 220ms var(--motion-ease),border-color 220ms,box-shadow 220ms}
+ body[data-motion=on] .orbit-nav-art{transition:transform 220ms var(--motion-ease)}
+ body[data-motion=on] :is(.button,.movie-action,.send,.suggestion,nav button,.filter,.library-entry):not(:disabled):active{transform:scale(.98)}
+ body[data-motion=on] .compose-box{transition:border-color 180ms,box-shadow 180ms}
+ body[data-motion=on] .compose-box:focus-within{border-color:var(--lavender);box-shadow:0 0 0 3px #d8b5f312}
+ body[data-motion=on] #toast{transition:opacity 180ms,translate 180ms var(--motion-ease);translate:0 6px}
+ body[data-motion=on] #toast.show{translate:0 0}
+ @media(hover:hover) and (pointer:fine){
+  body[data-motion=on] :is(.feature-card,.memory-card):hover{transform:translateY(-3px);border-color:#c4a0dc;box-shadow:0 15px 28px #10071f38}
+  body[data-motion=on] :is(.button,.send,.suggestion):not(:disabled):hover{transform:translateY(-2px)}
+  body[data-motion=on] nav button:hover .orbit-nav-art{transform:translateY(-2px) rotate(-5deg)}
+ }
+}
+body.orbit-tab-hidden *,body.orbit-tab-hidden *::before,body.orbit-tab-hidden *::after{animation-play-state:paused!important}
+body[data-motion=off] *,body[data-motion=off] *::before,body[data-motion=off] *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+@media(max-width:640px){.orbit-subbar-tools{gap:12px}.subbar .orbit-motion-toggle{padding:3px 8px;font-size:0.8125rem}.orbit-subbar-tools>[data-action=history]{font-size:0.8125rem}}
