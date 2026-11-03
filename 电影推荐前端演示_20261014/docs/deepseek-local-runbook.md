@@ -1,6 +1,8 @@
 # DeepSeek 本地接入与评估
 
-本步骤用于⑤本地联调，不改④工作区源码，也不改冻结的 HTTP v1.0。Mock 保持8000；真实依赖单独使用8002及独立数据库。页面仍为 http://127.0.0.1:8765。
+更新日期：2026-11-03。本说明适用于从 main 完整克隆后的真实后端。页面为 `http://127.0.0.1:8765`，真实后端为 `http://127.0.0.1:8002`，使用自己的独立数据库。
+
+首次安装请按[仓库根 README](../../README.md#首次安装)完成 Git 克隆、CPython 3.12.14 x64 环境、依赖安装、后端导出和密钥文件创建。根 README 是统一安装入口；以下补充手动启动、联网检查和可选评估，不需要原开发机的“远端分支”目录。
 
 2026-10-30 自然对话：Real 增加模型意图判断和独立自然回复，普通聊天不再自动推荐。新增有限会话上下文、中文观看证据兼容及失败降级；细节和验证材料见[自然对话说明](natural-dialogue-20261030.md)。
 
@@ -10,18 +12,16 @@
 
 ## 1. 环境与固定源码
 
-在 `电影推荐前端演示_20261014` 目录操作。使用 Python 3.12.14 x64；本轮环境记录在 `docs/real-environment.json`，不同版本应先单独核验，不能修改清单后直接视为已通过。
+在克隆仓库的 `电影推荐前端演示_20261014` 目录操作。必须使用 CPython 3.12.14、64 位；环境记录在 `docs/real-environment.json`。其他 Python 版本不能直接替代，也不能通过修改期望值绕过预检。该补丁版本没有 Python.org Windows 安装器，根 README 提供了 uv 获取精确版本的方法。
+
+完成根 README 的环境创建后，首次导出与预检使用仓库内路径：
 
 ```powershell
-py -3.12 -m venv .venv-real
-.\.venv-real\Scripts\python.exe -m pip install -r requirements-real-local.txt
-
-$backendSource='D:/课程作业/agent memory/远端分支/feat-strategy-recommendation'
-.\.venv-real\Scripts\python.exe -B scripts/stage_backend4.py --source-root $backendSource --output local-real/backend-runtime
+.\.venv-real\Scripts\python.exe -B scripts/stage_backend4.py --source-root .. --output local-real/backend-runtime
 .\.venv-real\Scripts\python.exe -I -B scripts/run_backend4_real.py --backend-root local-real/backend-runtime --preflight-only
 ```
 
-已有本轮 `.venv-real`、`local-real/backend-runtime` 时，直接执行预检，无需重复创建或安装。导出器拒绝覆盖目录，固定取④ Git 提交 `00fed3951abf1d9ff71a181b695994a3a9e38800` 的原始 blob，保留文件哈希清单。这样避免 Windows CRLF 检出导致批准的抽取器源码哈希不匹配；不会放宽校验或改动④检出文件。
+已有 `.venv-real`、`local-real/backend-runtime` 时，跳过重复导出，直接执行预检。导出器拒绝覆盖目录，固定取 Git 提交 `00fed3951abf1d9ff71a181b695994a3a9e38800` 的原始 blob，共 46 个源码文件，并保留哈希清单。完整 Git 历史是导出前提；Download ZIP 或浅克隆不能替代。该流程避免 Windows CRLF 检出改变批准源码的字节。
 
 抽取器与现有推荐调用使用④已经绑定的 `FixedSourceProvider`、`RealModelLoaders`、`SafeTransportFactory`。固定 `deepseek-chat`、temperature=0、max_tokens=8192、单次读/连接超时120秒，沿用生产者最多3次尝试；⑤不增加整轮重试或失败转Mock。当前 profile 为：
 
@@ -33,15 +33,25 @@ $backendSource='D:/课程作业/agent memory/远端分支/feat-strategy-recommen
 
 本机环境已准备好时，可从普通 Windows 终端运行或双击 [start-real.cmd](../start-real.cmd)。脚本在运行目录已存在时自动使用 `--resume`，保留旧用户与会话。已有 8002 服务运行时继续使用，不重复启动。
 
-可设置启动终端中的 `DEEPSEEK_API_KEY`，或把值填入本机 `local-real/.env` 中的 `DEEPSEEK_API_KEY=`。已创建空模板；该目录已忽略，不提交，不通过页面或 localStorage 传递密钥，也无需发到聊天中。
+首次使用需要自行创建 `local-real/.env`；仓库只提供 `.env.example`，不会提供真实密钥。在完成后端导出之后执行：
+
+```powershell
+if (-not (Test-Path -LiteralPath 'local-real/.env')) {
+    Copy-Item -LiteralPath '.env.example' -Destination 'local-real/.env'
+}
+notepad local-real/.env
+```
+
+填写 `DEEPSEEK_API_KEY=` 后保存，文件名必须是 `.env` 而不是 `.env.txt`。该目录已忽略，不提交，不通过页面或 localStorage 传递密钥。也可以使用启动终端的环境变量；环境变量优先于文件。`MOVIE_WEB_SEARCH=duckduckgo` 启用默认免密钥搜索，`off` 停用搜索。
 
 赋值只保留密钥本体，不附加姓名、日期或“API密钥”等说明。非空并不表示认证有效，本轮曾因额外字符返回401，修正后实际返回200。
 
-如果使用 Windows 用户环境变量，新开的终端才会继承；已运行的服务不会自动更新环境。
+如果使用 Windows 用户环境变量，新开的终端才会继承；已运行的服务不会自动更新环境。编辑文件后仍认证失败时，还应检查终端中是否有旧环境变量覆盖文件。
+
+日常使用 `start-real.cmd` 即可。需要手动启动时，首次运行使用仓库内片库：
 
 ```powershell
-$backendSource='D:/课程作业/agent memory/远端分支/feat-strategy-recommendation'
-.\.venv-real\Scripts\python.exe -I -B scripts/run_backend4_real.py --backend-root local-real/backend-runtime --env-file local-real/.env --work-dir local-real/deepseek-run --movie-source "$backendSource/data/movie_matching/redial_v33.db" --port 8002
+.\.venv-real\Scripts\python.exe -I -B scripts/run_backend4_real.py --backend-root local-real/backend-runtime --env-file local-real/.env --work-dir local-real/deepseek-run --movie-source ../data/movie_matching/redial_v33.db --port 8002
 ```
 
 初次 work-dir 必须不存在。启动器先验证批准源码、6项传输依赖版本及 Python，再读取明确凭据，再校验并复制片库。缺凭据返回 `credential_missing`，不创建真实运行库。仅绑定127.0.0.1、单worker、精确允许8765 Origin。
@@ -58,12 +68,12 @@ $backendSource='D:/课程作业/agent memory/远端分支/feat-strategy-recommen
 
 ## 3. 页面连接
 
-1. 顶栏选择“backend4 后端”。
-2. 打开“连接设置”，填写 `http://127.0.0.1:8002`，切换连接。
-3. 输入新的正整数测试用户ID，刷新并确认提示为真实依赖模式。
-4. 新建会话，按轮切换 No / All / Selective。抽取与推荐在服务端执行，结果在记忆页及推荐卡片中核对。
+1. 等待后端终端出现 `model_connection_passed` 和 `starting`；也可读取 `http://127.0.0.1:8002/api/v1/health`，确认 `status=ok`、`dependency_mode=real`。
+2. 在第二个普通 PowerShell 终端进入演示目录，执行 `start.cmd`，打开 `http://127.0.0.1:8765`。
+3. 页面已固定连接真实后端 8002，不再提供旧模式或后端地址选择。输入正整数用户编号并连接该用户。
+4. 明确新建会话，按轮选择 No / All / Selective。抽取与推荐在服务端执行，结果在记忆页及推荐卡片中核对。
 
-8000与8002按地址分别保存用户、会话、草稿、pending和头像，避免Mock状态混入真实运行。服务端不提供认证，数值ID仅用于本地测试。
+保持两个终端运行，停止时按 `Ctrl+C`。新电脑默认没有旧会话和记忆，个人数据在自己的 `local-real/deepseek-run` 下保存。服务端不提供登录认证，数值 ID 仅用于本地测试；Linux 或公网服务器部署需要另行配置地址、进程管理和访问控制。
 
 ## 4. 在线小样本评估
 
