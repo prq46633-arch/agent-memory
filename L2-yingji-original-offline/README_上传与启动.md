@@ -4,7 +4,7 @@
 
 ## 上传与启动
 
-1. 将整个 `L2-yingji-original-offline` 文件夹上传到 Linux x86_64 服务器，例如 `/home/user/L2-yingji-original-offline`。必须包含 images 和 models 中的大文件。
+1. 将整个 `L2-yingji-original-offline` 文件夹上传到 Linux x86_64 服务器，例如 `/home/limenghan/L2-yingji-original-offline`。必须包含 images 和 models 中的大文件。
 2. 服务器需要 Python 3.8+，建议至少 8 GiB 可用内存、10 GiB 可用磁盘空间。无需联网安装、API 密钥、Docker 或管理员权限。
 3. 在 Xshell 中执行：
 
@@ -19,7 +19,7 @@ python3 start-native.py
 4. 在本机 Windows PowerShell 建立 SSH 转发：
 
 ```powershell
-ssh -N -L 8765:127.0.0.1:8765 user@server.example.com
+ssh -p 60042 -N -L 8765:127.0.0.1:8765 limenghan@222.199.207.10
 ```
 
 5. 浏览器打开 `http://127.0.0.1:8765/`，首次使用按 Ctrl+F5。保持 Xshell 和转发窗口打开。服务器地址、SSH 端口和账号可按实际环境替换。

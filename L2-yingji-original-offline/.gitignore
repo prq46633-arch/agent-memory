@@ -1,7 +1,0 @@
-/native-data/
-/.native-runtime/
-/images/*.tar
-/models/*.gguf
-/models/*.part*
-__pycache__/
-.env
