@@ -1,0 +1,141 @@
+{
+  "status": "success",
+  "stages": [
+    {
+      "stage": "registration",
+      "status": "confirmed",
+      "duration_ms": 22.526,
+      "error_code": null
+    },
+    {
+      "stage": "user_message",
+      "status": "confirmed",
+      "duration_ms": 24.591,
+      "error_code": null
+    },
+    {
+      "stage": "extraction",
+      "status": "confirmed",
+      "duration_ms": 37408.312,
+      "error_code": null
+    },
+    {
+      "stage": "model_inference",
+      "status": "confirmed",
+      "duration_ms": 37083.403,
+      "error_code": null,
+      "operation": "generation",
+      "attempt": 1,
+      "prompt_tokens": 374,
+      "completion_tokens": 59
+    },
+    {
+      "stage": "intent",
+      "status": "confirmed",
+      "duration_ms": 35667.418,
+      "error_code": null
+    },
+    {
+      "stage": "model_inference",
+      "status": "confirmed",
+      "duration_ms": 35640.426,
+      "error_code": null,
+      "operation": "generation",
+      "attempt": 1,
+      "prompt_tokens": 460,
+      "completion_tokens": 25
+    },
+    {
+      "stage": "memory_write",
+      "status": "confirmed",
+      "duration_ms": 39.559,
+      "error_code": null
+    },
+    {
+      "stage": "memory_write",
+      "status": "confirmed",
+      "duration_ms": 22.931,
+      "error_code": null
+    },
+    {
+      "stage": "recall",
+      "status": "confirmed",
+      "duration_ms": 84.263,
+      "error_code": null
+    },
+    {
+      "stage": "recall",
+      "status": "confirmed",
+      "duration_ms": 66.223,
+      "error_code": null
+    },
+    {
+      "stage": "selection",
+      "status": "confirmed",
+      "duration_ms": 44498.614,
+      "error_code": null
+    },
+    {
+      "stage": "selection",
+      "status": "confirmed",
+      "duration_ms": 44468.791,
+      "error_code": null
+    },
+    {
+      "stage": "model_inference",
+      "status": "confirmed",
+      "duration_ms": 44450.376,
+      "error_code": null,
+      "operation": "generation",
+      "attempt": 1,
+      "prompt_tokens": 480,
+      "completion_tokens": 61
+    },
+    {
+      "stage": "validation",
+      "status": "confirmed",
+      "duration_ms": 6.172,
+      "error_code": null
+    },
+    {
+      "stage": "reply",
+      "status": "confirmed",
+      "duration_ms": 33620.095,
+      "error_code": null
+    },
+    {
+      "stage": "model_inference",
+      "status": "confirmed",
+      "duration_ms": 33605.8,
+      "error_code": null,
+      "operation": "generation",
+      "attempt": 1,
+      "prompt_tokens": 432,
+      "completion_tokens": 32
+    },
+    {
+      "stage": "assistant_message",
+      "status": "confirmed",
+      "duration_ms": 16.188,
+      "error_code": null
+    },
+    {
+      "stage": "receipt",
+      "status": "confirmed",
+      "duration_ms": 15.67,
+      "error_code": null
+    },
+    {
+      "stage": "memory_retrieval",
+      "status": "skipped",
+      "duration_ms": 0,
+      "error_code": null
+    },
+    {
+      "stage": "memory_usage",
+      "status": "skipped",
+      "duration_ms": 0,
+      "error_code": null
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+{
+  "health": {
+    "status": "ok",
+    "model": "deepseek-r1-distill-llama-8b",
+    "release": "original-offline-20261114",
+    "performance_mode": "legacy",
+    "web_search": "off"
+  },
+  "static_assets": 23,
+  "session_created": true,
+  "chat": {
+    "seconds": 151.54,
+    "result": {
+      "request_id": "original-test-recommend",
+      "session_id": 1,
+      "turn_id": 1,
+      "strategy": "no",
+      "status": "success",
+      "reply": "The comedy movie I can recommend is \"The Shop Around the Corner\" from 1940.",
+      "recommendations": [
+        {
+          "movie_id": 3097,
+          "title": "Shop Around the Corner, The",
+          "year": 1940,
+          "genres": [
+            "Comedy",
+            "Drama",
+            "Romance"
+          ],
+          "reason": "Shop Around the Corner, The (1940) has verified genres: comedy, drama, romance.",
+          "used_memory_ids": []
+        }
+      ],
+      "used_memory_ids": [],
+      "recommendation_status": "saved",
+      "usage_feedback_status": "skipped",
+      "write_status": {
+        "user_message": "confirmed",
+        "candidates": "confirmed",
+        "assistant_message": "confirmed",
+        "memory_usage": "not_attempted"
+      },
+      "failed_steps": []
+    }
+  },
+  "exact_replay": true,
+  "manual_memory_and_replay": true,
+  "successful": true
+}
